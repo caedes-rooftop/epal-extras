@@ -2,9 +2,24 @@
   display: none !important;
 }
 
+/* Rows at a fixed position keep their size, as it is needed to close the gap. */
+[data-epalext-ignored-place] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+[style*='--epalext-shift'] {
+  margin-top: calc(-1 * var(--epalext-shift)) !important;
+}
+
 /* The name stays in the page, so Epal's own code is not disturbed. */
 [data-epalext-covered-picture] {
   filter: brightness(0) !important;
+}
+
+[data-epalext-covered-medal] {
+  visibility: hidden !important;
 }
 
 [data-epalext-covered-on-mic] {

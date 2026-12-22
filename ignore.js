@@ -99,6 +99,7 @@
   // Epal's own rows: a wide button in the side bar and the message list, and a
   // block with a line under it in following and followers. Carousels have slides.
   const ROW_BUTTON = 'button.w-full.text-left';
+  const PLACE = '.absolute.left-0.right-0';
   const ROW_BLOCK = '.swiper-slide, .border-b.border-outline-normal';
   // Posts, comments and cards that recommend people are articles of any height.
   // Most are the only thing in a link, an item of a list or, for comments, a
@@ -146,7 +147,7 @@
     if (!row || !row.textContent.trim() || row.getBoundingClientRect().height > MAX_ROW) return null;
     if ([...row.querySelectorAll('img')].some((other) => (albumOf(other) ?? albumOf(img)) !== albumOf(img))) return null;
     // The message list puts each button in a place of its own.
-    const place = row.closest('.absolute.left-0.right-0');
+    const place = row.closest(PLACE);
     if (place && place.querySelectorAll(ROW_BUTTON).length === 1) row = place;
     return row;
   }
@@ -224,10 +225,11 @@
   }
 
   // --- On mic ---
-  // Their place on stage stays, but picture and name are covered.
+  // Their place on stage stays, but picture, frame, name and medals are covered.
 
   const COVERED_PICTURE = 'data-epalext-covered-picture';
   const COVERED_ON_MIC = 'data-epalext-covered-on-mic';
+  const COVERED_MEDAL = 'data-epalext-covered-medal';
 
   // The name is close to the picture: look in everything around it that
   // pictures nobody else.
@@ -247,6 +249,36 @@
     return found;
   }
 
+  // The medals next to a name, with a number on some.
+  const MEDIA = 'img, svg, canvas, video';
+  function findMedals(nameNode) {
+    const name = nameNode.textContent.trim();
+    const found = [];
+    for (let node = nameNode, level = 0; level < 4 && node.parentElement; node = node.parentElement, level++) {
+      const row = node.parentElement;
+      const rest = row.textContent.replace(name, '').trim();
+      if (!/^[\d\s]{0,6}$/.test(rest) || [...row.querySelectorAll('img')].some(albumOf)) break;
+      for (const other of row.children) {
+        if (other !== node && (other.matches(MEDIA) || other.querySelector(MEDIA))) found.push(other);
+      }
+    }
+    return found;
+  }
+
+  // The frame around a picture: about as large or larger, unlike the mic sign.
+  function findFrame(img) {
+    const size = img.getBoundingClientRect().width;
+    const found = new Set();
+    for (let up = img.parentElement; size && up && !up.textContent.trim() && up.getBoundingClientRect().width <= size * 3; up = up.parentElement) {
+      const media = [...up.querySelectorAll('img, canvas, video')];
+      if (media.some((other) => other.matches('img') && (albumOf(other) ?? albumOf(img)) !== albumOf(img))) break;
+      for (const other of media) {
+        if (other !== img && !(other.matches('img') && albumOf(other)) && other.getBoundingClientRect().width >= size * 0.8) found.add(other);
+      }
+    }
+    return [...found];
+  }
+
   function mark(attribute, found) {
     for (const node of document.querySelectorAll(`[${attribute}]`)) if (!found.has(node)) node.removeAttribute(attribute);
     for (const node of found) if (!node.hasAttribute(attribute)) node.setAttribute(attribute, '');
@@ -255,7 +287,60 @@
   function coverOnMic(pictures) {
     const names = new Set(ignored.map((p) => p.name).filter(Boolean));
     mark(COVERED_PICTURE, new Set(pictures));
-    mark(COVERED_ON_MIC, new Set(pictures.flatMap((img) => findNames(img, names))));
+    const nameNodes = new Set(pictures.flatMap((img) => findNames(img, names)));
+    mark(COVERED_ON_MIC, nameNodes);
+    mark(COVERED_MEDAL, new Set([...[...nameNodes].flatMap(findMedals), ...pictures.flatMap(findFrame)]));
+  }
+
+  // --- Closing the gaps ---
+  // The message list puts every row at a fixed distance from the top, so those
+  // below a hidden row are moved up. It also only has the rows around what is in
+  // view: a hidden one that is no longer there is remembered, or the others
+  // would jump while scrolling.
+
+  const HIDDEN_PLACE = 'data-epalext-ignored-place';
+  const SHIFT = '--epalext-shift';
+  const lists = new Map(); // element with the rows -> { gaps: user id -> { top, size }, observer }
+
+  function setShift(place, shift) {
+    if ((parseFloat(place.style.getPropertyValue(SHIFT)) || 0) === shift) return;
+    if (shift) place.style.setProperty(SHIFT, `${shift}px`);
+    else place.style.removeProperty(SHIFT);
+  }
+
+  function closeGaps(places) {
+    for (const place of places) {
+      const list = place.parentElement;
+      if (lists.has(list)) continue;
+      const observer = new MutationObserver((changes) => {
+        if (changes.some((change) => change.target.parentElement === list)) update(); // a row got another position
+      });
+      observer.observe(list, { subtree: true, attributes: true, attributeFilter: ['style'] });
+      lists.set(list, { gaps: new Map(), observer });
+    }
+    const people = new Set(active().map((p) => p.id));
+    for (const [list, { gaps, observer }] of lists) {
+      if (list.isConnected && !list.getClientRects().length) continue; // not shown now
+      const start = list.getBoundingClientRect().top;
+      const rows = [...list.children].filter((node) => node.matches(PLACE)).map((node) => {
+        const box = node.getBoundingClientRect();
+        const shift = parseFloat(node.style.getPropertyValue(SHIFT)) || 0;
+        return { node, top: Math.round(box.top - start + shift), height: Math.round(box.height) };
+      }).sort((a, b) => a.top - b.top);
+      // What is remembered goes when it should be among the rows but is not.
+      for (const [id, { top }] of gaps) {
+        if (!people.has(id) || !rows.length || (top >= rows[0].top && top <= rows.at(-1).top)) gaps.delete(id);
+      }
+      rows.forEach(({ node, top, height }, i) => {
+        if (places.has(node)) gaps.set(firstAlbum(node), { top, size: i + 1 < rows.length ? rows[i + 1].top - top : height });
+      });
+      for (const { node, top } of rows) {
+        setShift(node, [...gaps.values()].reduce((sum, gap) => (gap.top < top ? sum + gap.size : sum), 0));
+      }
+      if (gaps.size && list.isConnected) continue;
+      observer.disconnect();
+      lists.delete(list);
+    }
   }
 
   function hideAll() {
@@ -288,7 +373,10 @@
     }
     coverOnMic(onMic);
     // Lists reuse their rows for other people, so this is done over each time.
-    mark(HIDDEN, found);
+    const places = new Set([...found].filter((node) => node.matches(PLACE)));
+    mark(HIDDEN, new Set([...found].filter((node) => !places.has(node))));
+    mark(HIDDEN_PLACE, places);
+    closeGaps(places);
   }
 
   // --- The list of people ---
@@ -376,7 +464,14 @@
     dialog.showModal();
   }
 
-  // "Ignore" in the profile Epal opens when you click someone in a lobby.
+  function getProfile(dialog) {
+    const img = [...dialog.querySelectorAll('img')].find(albumOf);
+    const name = dialog.querySelector('[title]:not(.epalext-ignore *)')?.title.trim() ?? '';
+    return img || name ? { id: img ? albumOf(img) : null, name, avatar: img?.src ?? '' } : null;
+  }
+
+  // "Ignore", or "Stop ignoring", in the profile Epal opens when you click
+  // someone in a lobby.
   function addButton() {
     if (!features.isOn('ignore')) {
       stopPicking();
@@ -385,20 +480,27 @@
     }
     if (document.documentElement.hasAttribute('data-epalext-gifting')) return;
     for (const dialog of document.querySelectorAll('[role="dialog"]')) {
-      if (!dialog.querySelector(PROFILE_GIFT) || dialog.querySelector(GIFT_WINDOW) || dialog.querySelector('.epalext-ignore')) continue;
-      const button = el('button', { type: 'button', textContent: 'Ignore' });
-      const list = el('button', { type: 'button', textContent: 'Ignored people' });
-      button.title = 'Hide everything of theirs, only for you';
-      button.addEventListener('click', () => {
-        // Read now: the profile may still have been loading before.
-        const img = [...dialog.querySelectorAll('img')].find(albumOf);
-        const name = dialog.querySelector('[title]:not(.epalext-ignore *)')?.title.trim() ?? '';
-        if (!img && !name) return;
-        dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
-        ignore({ id: img ? albumOf(img) : null, name, avatar: img?.src ?? '' });
-      });
-      list.addEventListener('click', showList);
-      dialog.append(el('div', { className: 'epalext-ignore' }, button, list));
+      if (!dialog.querySelector(PROFILE_GIFT) || dialog.querySelector(GIFT_WINDOW)) continue;
+      let button = dialog.querySelector('.epalext-ignore button');
+      if (!button) {
+        button = el('button', { type: 'button' });
+        button.addEventListener('click', () => {
+          const person = getProfile(dialog);
+          if (!person) return;
+          if (isIgnored(person)) return restore(person);
+          dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+          ignore(person);
+        });
+        const list = el('button', { type: 'button', textContent: 'Ignored people' });
+        list.addEventListener('click', showList);
+        dialog.append(el('div', { className: 'epalext-ignore' }, button, list));
+      }
+      // Done over each time: the profile may still have been loading before.
+      const person = getProfile(dialog);
+      const label = person && isIgnored(person) ? 'Stop ignoring' : 'Ignore';
+      if (button.textContent === label) continue;
+      button.textContent = label;
+      button.title = label === 'Ignore' ? 'Hide everything of theirs, only for you' : 'Show and hear them again';
     }
   }
 
