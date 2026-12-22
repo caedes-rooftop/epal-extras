@@ -32,6 +32,26 @@
   let toasts = []; // texts of messages Epal showed since the last send click
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Resolves as soon as the page changes, or after `ms` at the latest.
+  function pageChange(ms = 50) {
+    return new Promise((resolve) => {
+      const done = () => {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve();
+      };
+      const observer = new MutationObserver(done);
+      const timer = setTimeout(done, ms);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['class', 'disabled', 'aria-selected', 'aria-pressed', 'data-open', 'hidden'],
+      });
+    });
+  }
+
   const visible = (el) => !!el && el.getClientRects().length > 0;
 
   function checkStop(room) {
@@ -47,7 +67,7 @@
       if (found) return found;
       if (userClickAt && Date.now() - userClickAt > 300) throw new Interrupted('Interrupted too often.');
       if (Date.now() > end) throw new StepFailed(`${what}.`);
-      await sleep(50);
+      await pageChange();
     }
   }
 
@@ -308,18 +328,20 @@
     const end = Date.now() + 1500;
     while (open() && Date.now() < end) {
       checkStop(room);
-      await sleep(50);
+      await pageChange();
     }
   }
 
   // Returns 'sent', 'left' or 'too fast'. Throws Stop for anything else.
   async function giftOne(room, person, giftName, pace) {
+    const startAt = Date.now();
     await closePopups(room);
     const row = await findRow(room, person.key);
     if (!row) return 'left';
     row.scrollIntoView({ block: 'nearest' });
     press(row);
     const profile = await waitFor(() => getProfile(person), room, 'Their profile did not open');
+    const profileAt = Date.now();
     press(profile.querySelector('button[aria-label="Gift"]'));
     await waitFor(() => {
       const d = getGiftDialog();
@@ -343,6 +365,7 @@
         && button && !button.disabled ? button : null;
     };
     await waitFor(isReady, room, 'The gift could not be prepared');
+    const readyAt = Date.now();
     while (Date.now() < pace.nextAt) {
       checkStop(room);
       await sleep(50);
@@ -359,8 +382,12 @@
     sending = false;
 
     const end = Date.now() + RESULT_TIMEOUT;
-    while (!toasts.length && Date.now() < end) await sleep(50);
-    if (toasts.some((t) => SUCCESS_TEXT.test(t))) return 'sent';
+    while (!toasts.length && Date.now() < end) await pageChange();
+    if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
+      const steps = [profileAt - startAt, readyAt - profileAt, Date.now() - pace.sentAt];
+      steps.forEach((ms, k) => { pace.steps[k] += ms; });
+      return 'sent';
+    }
     if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) return 'too fast';
     if (toasts.length) throw new Rejected(`Epal says: "${toasts[0].slice(0, 120)}"`);
     throw new Unclear('Stopped: Epal did not confirm the last gift.');
@@ -376,8 +403,8 @@
   // Fills in entry.status and entry.reason for everyone in `entries`.
   async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
-    const pace = { interval: 0, nextAt: 0, sentAt: 0, gap: 0 };
-    const result = { message: '', slowed: 0, seconds: 0 };
+    const pace = { interval: 0, nextAt: 0, sentAt: 0, gap: 0, steps: [0, 0, 0] };
+    const result = { message: '', slowed: 0, seconds: 0, steps: pace.steps };
     let fails = 0; // in a row
     const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
@@ -568,11 +595,14 @@
       update,
       finish(result) {
         const sent = update('');
+        const average = (k) => (result.steps[k] / 1000 / sent).toFixed(1);
         title.textContent = `${gift.name}: results`;
         text.textContent = [
           result.message,
           `${sent} of ${entries.length} gifts sent.`,
           sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
+          // Shows which step is worth speeding up.
+          sent > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
           result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}.` : '',
         ].filter(Boolean).join(' ');
         // Missed people first: they are the ones that need attention.

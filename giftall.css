@@ -3,6 +3,8 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
 html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]) * {
   visibility: hidden !important; /* also keeps them from taking the focus */
   pointer-events: none !important;
+  transition: none !important; /* Epal waits for these before closing */
+  animation: none !important;
 }
 
 /* Epal's hidden copy of the chat, shown on top of Room Details. */
