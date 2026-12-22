@@ -103,16 +103,40 @@
   // Posts, comments and cards that recommend people are articles of any height.
   // Most are the only thing in a link, an item of a list or, for comments, a
   // plain block, which goes with them. Replies to a comment are inside it.
-  function findCard(img) {
-    const article = img.closest('article');
-    if (!article) return null;
+  function getCard(article) {
     const holder = article.parentElement;
     const isComment = article.matches('.bg-transparent')
       || [...holder.parentElement.children].some((other) => other !== holder && other.matches('div') && other.firstElementChild?.matches('article'));
     const card = holder.childElementCount === 1 && (holder.matches('a, li') || (holder.matches('div') && isComment)) ? holder : article;
     const isCard = card === holder || [...holder.children].some((other) => other !== card && other.matches('article'));
+    return isCard ? card : null;
+  }
+
+  const firstAlbum = (node) => [...node.querySelectorAll('img')].map(albumOf).find(Boolean);
+
+  function findCard(img) {
+    const article = img.closest('article');
+    const card = article && getCard(article);
     // Whose card it is shows first; others can be pictured further down.
-    return isCard && [...card.querySelectorAll('img')].map(albumOf).find(Boolean) === albumOf(img) ? card : null;
+    return card && firstAlbum(card) === albumOf(img) ? card : null;
+  }
+
+  // Some cards show other pictures than the one of the profile. Those are known
+  // by the id in a link or picture, or by the exact name as the title.
+  function findCardsWithoutPicture() {
+    const people = active();
+    const cards = [];
+    for (const article of document.querySelectorAll('article')) {
+      if (article.closest('[role="dialog"]') || firstAlbum(article)) continue;
+      const card = getCard(article);
+      if (!card) continue;
+      const titles = [...article.querySelectorAll('h1, h2, h3, h4')].map((title) => title.textContent.trim());
+      const links = [card, ...card.querySelectorAll('a[href], img[src]')]
+        .map((node) => node.getAttribute('href') ?? node.getAttribute('src') ?? '').join(' ');
+      if (people.some((p) => (p.name && titles.includes(p.name))
+        || (p.id && p.id.length > 3 && new RegExp(`(^|\\D)${p.id}(\\D|$)`).test(links)))) cards.push(card);
+    }
+    return cards;
   }
 
   function findKnownRow(img) {
@@ -245,6 +269,9 @@
       for (const panel of panels) findInChat(panel, found);
       for (const toast of document.querySelectorAll('[data-sonner-toast]')) {
         if (findPictures(toast).length) found.add(toast);
+      }
+      for (const card of findCardsWithoutPicture()) {
+        if (!wallets.some((p) => p.contains(card))) found.add(card);
       }
       for (const img of findPictures(document)) {
         if (img.closest('[data-sonner-toast], [id^="epalext"]') || [...panels, ...wallets].some((p) => p.contains(img))) continue;
