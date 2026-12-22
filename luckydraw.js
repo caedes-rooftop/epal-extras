@@ -375,7 +375,16 @@
       const height = `${button.el.offsetHeight}px`;
       if (style.top !== top) style.top = top;
       if (style.height !== height) style.height = height;
-      input.parentElement.hidden = button.left === 0;
+
+      // Nothing left to draw: keep the toggle visible but switched off. During
+      // a run, wait until the last result has been shown.
+      const empty = button.left === 0 && running !== kind;
+      if (input.disabled !== empty) input.disabled = empty;
+      if (empty && armed[kind]) {
+        armed[kind] = false;
+        if (status === ARMED_TEXT && !armed.free && !armed.ev) status = '';
+        render();
+      }
     }
     if (group && !document.getElementById(STATUS_ID)) {
       const p = document.createElement('p');
