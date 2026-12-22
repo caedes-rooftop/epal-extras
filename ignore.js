@@ -197,10 +197,46 @@
     }
   }
 
+  // --- On mic ---
+  // Their place stays, as they can be heard, but picture and name are covered.
+
+  const COVERED_PICTURE = 'data-epalext-covered-picture';
+  const COVERED_ON_MIC = 'data-epalext-covered-on-mic';
+
+  // The name is close to the picture: look in everything around it that
+  // pictures nobody else.
+  function findNames(img, names) {
+    const id = albumOf(img);
+    let place = img;
+    for (let up = img.parentElement; up && !up.matches('body, main'); up = up.parentElement) {
+      if (up.querySelector(`${CHAT}, [role="dialog"], textarea`)) break;
+      if ([...up.querySelectorAll('img')].some((other) => (albumOf(other) ?? id) !== id)) break;
+      place = up;
+    }
+    const walker = document.createTreeWalker(place, NodeFilter.SHOW_TEXT);
+    const found = [];
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (names.has(text.data.trim())) found.push(text.parentElement);
+    }
+    return found;
+  }
+
+  function mark(attribute, found) {
+    for (const node of document.querySelectorAll(`[${attribute}]`)) if (!found.has(node)) node.removeAttribute(attribute);
+    for (const node of found) if (!node.hasAttribute(attribute)) node.setAttribute(attribute, '');
+  }
+
+  function coverOnMic(pictures) {
+    const names = new Set(ignored.map((p) => p.name).filter(Boolean));
+    mark(COVERED_PICTURE, new Set(pictures));
+    mark(COVERED_ON_MIC, new Set(pictures.flatMap((img) => findNames(img, names))));
+  }
+
   function hideAll() {
     const wallets = getWallets();
     coverNames(wallets);
     const found = new Set();
+    const onMic = [];
     if (ignored.length) {
       const inLobby = LOBBY_PATH.test(location.pathname);
       const panels = inLobby ? [...document.querySelectorAll(CHAT)] : [];
@@ -214,15 +250,16 @@
         // Gift windows stay complete, so nobody is gifted unseen; an open
         // profile was opened on purpose.
         if (dialog?.querySelector(`${GIFT_WINDOW}, ${PROFILE_GIFT}`)) continue;
-        // People on mic can be heard anyway, so in a lobby only known rows count.
+        // In a lobby only known rows are hidden; the rest is people on mic.
         const onStage = inLobby && !dialog && !img.closest('[data-base-ui-portal]');
         const row = findKnownRow(img) ?? (onStage ? null : findRow(img));
         if (row) found.add(row);
+        else if (onStage) onMic.push(img);
       }
     }
+    coverOnMic(onMic);
     // Lists reuse their rows for other people, so this is done over each time.
-    for (const node of document.querySelectorAll(`[${HIDDEN}]`)) if (!found.has(node)) node.removeAttribute(HIDDEN);
-    for (const node of found) if (!node.hasAttribute(HIDDEN)) node.setAttribute(HIDDEN, '');
+    mark(HIDDEN, found);
   }
 
   // --- The list of people ---

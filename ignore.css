@@ -3,12 +3,21 @@
 }
 
 /* The name stays in the page, so Epal's own code is not disturbed. */
+[data-epalext-covered-picture] {
+  filter: brightness(0) !important;
+}
+
+[data-epalext-covered-on-mic] {
+  font-size: 0 !important;
+}
+
 [data-epalext-covered-name] {
   font-size: 0 !important;
   pointer-events: none;
   user-select: none;
 }
 
+[data-epalext-covered-on-mic]::before,
 [data-epalext-covered-name]::before {
   content: '\2022\2022\2022\2022\2022\2022';
   color: #a9a6bb;
