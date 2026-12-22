@@ -149,6 +149,7 @@
 
   let chat = null; // { panel, parents } while the copy is shown
   let loading = false; // true while the list of people is being read
+  let addWhenOpened = ''; // the lobby to add once the gift window is open again
   let keepUntil = 0; // keep Room Details open until the gift window is reopened
 
   let tabsCopy = null; // looks like the tabs did with Live Chat selected
@@ -232,6 +233,7 @@
       return false;
     }
     side.setAttribute('data-epalext-covered', tabsCopy ? 'tabs' : '');
+    raisePopups();
     if (tabsCopy) document.body.append(tabsCopy);
     placeChat();
     const copy = panel.querySelector(FIELD);
@@ -243,11 +245,33 @@
     return true;
   }
 
+  // The chat is on top of everything, so Epal's popups (gift window, profiles,
+  // pickers) have to be put on top of the chat again.
+  function raisePopups() {
+    if (!chat) return;
+    for (const portal of document.querySelectorAll('[data-base-ui-portal]:not([popover])')) {
+      if (!portal.childElementCount || getComputedStyle(portal).visibility === 'hidden') continue;
+      portal.setAttribute('data-epalext-raised', '');
+      portal.setAttribute('popover', 'manual');
+      try {
+        portal.showPopover();
+      } catch {
+        lowerPopup(portal);
+      }
+    }
+  }
+
+  function lowerPopup(portal) {
+    portal.removeAttribute('popover');
+    portal.removeAttribute('data-epalext-raised');
+  }
+
   function hideChat() {
     if (!chat) return;
     const { panel, parents, side } = chat;
     chat = null;
     side.removeAttribute('data-epalext-covered');
+    document.querySelectorAll('[data-epalext-raised]').forEach(lowerPopup);
     tabsCopy?.remove();
     try {
       panel.hidePopover();
@@ -329,46 +353,97 @@
     return null;
   }
 
-  // Your own row is the only one that is not a button.
-  let selfId = null;
+  // Your own row is the only one that is not a button. Known by the id in the
+  // avatar's address, or by name for people without one.
+  let self = null;
   let selfRead = false;
   function learnSelf() {
     const roster = getRoster();
     if (!roster) return;
-    const ids = new Set([...roster.scroller.querySelectorAll('img')]
-      .filter((img) => !img.closest('button')).map((img) => img.src.match(ALBUM)?.[1]).filter(Boolean));
-    if (ids.size !== 1) return;
+    const images = [...roster.scroller.querySelectorAll('img')].filter((img) => !img.closest('button'));
+    const ids = new Set(images.map((img) => img.src.match(ALBUM)?.[1]).filter(Boolean));
+    const names = [...roster.scroller.querySelectorAll('p')].filter((p) => !p.closest('button'));
+    const found = ids.size === 1 ? { id: [...ids][0] }
+      : !ids.size && names.length === 1 ? { name: names[0].textContent.trim() } : null;
+    if (!found) return;
     selfRead = true;
-    const [id] = ids;
-    if (id === selfId) return;
-    selfId = id;
+    if (found.id === self?.id && found.name === self?.name) return;
+    self = found;
     try {
-      chrome.storage.local.set({ selfId });
+      chrome.storage.local.set({ self });
     } catch {}
   }
 
-  // The list Epal itself loads for Room Details. Returns null when it cannot
-  // be used, so the list on the page is read instead.
+  // The address Epal itself loads the list from; it holds more than the room.
+  let membersUrl = '';
+  const roomId = (room) => room.split('/').filter(Boolean).pop();
+  const knowsMembers = (room) => membersUrl.includes(`/voice/${roomId(room)}/members`);
+  new PerformanceObserver((list) => {
+    for (const { name } of list.getEntries()) {
+      if (/\/voice\/[^/]+\/members(\?|$)/.test(name)) membersUrl = name;
+    }
+  }).observe({ type: 'resource', buffered: true });
+
+  // The list Epal itself loads for Room Details. Returns { problem } when it
+  // cannot be used, so the list on the page is read instead.
   async function fetchPeople(room) {
-    if (!selfId) return null;
+    if (!self) return { problem: 'your own row was not seen yet' };
+    if (!knowsMembers(room)) return { problem: 'the member list was not loaded yet' };
     try {
       const get = globalThis.content?.fetch ?? fetch; // `content` is Firefox
-      const url = `${location.origin}/api/me/chatrooms/voice/${room.split('/').pop()}/members`;
-      const response = await get(url, { credentials: 'same-origin', signal: AbortSignal.timeout(4000) });
+      const response = await get(membersUrl, { credentials: 'same-origin', signal: AbortSignal.timeout(4000) });
+      if (!response.ok) return { problem: `member list: ${response.status}` };
       const { data } = JSON.parse(await response.text());
-      const people = data.members.map((m) => {
+      const all = data.members.map((m) => {
         const avatar = String(m.avatar || '');
         const id = avatar.match(ALBUM)?.[1] ?? null;
         const name = String(m.nickname || '').trim();
         return { key: id || `${name}|${avatar}`, id, name, avatar };
       });
-      const unnamed = people.filter((p) => !p.id).map((p) => p.name);
-      const usable = people.length >= data.total && people.some((p) => p.id === selfId)
-        && new Set(people.map((p) => p.key)).size === people.length
-        && new Set(unnamed).size === unnamed.length && !unnamed.includes('');
-      return usable ? { online: data.total, people: people.filter((p) => p.id !== selfId) } : null;
-    } catch {
-      return null;
+      if (all.length < data.total) return { problem: `member list: ${all.length} of ${data.total}` };
+      const isSelf = (p) => (self.id ? p.id === self.id : !p.id && p.name === self.name);
+      // People who cannot be told apart are left out, and counted as missing.
+      const people = all.filter((p) => !isSelf(p)
+        && (p.id || (p.name && all.filter((q) => !q.id && q.name === p.name).length === 1)));
+      return { online: all.length, people };
+    } catch (error) {
+      return { problem: `member list: ${error.name}` };
+    }
+  }
+
+  // Right after entering a lobby, Room Details is opened once behind the chat,
+  // so that ticking "All in lobby" later needs nothing from it.
+  let preparedFor = '';
+  let readySince = 0;
+  async function prepare() {
+    const room = location.pathname;
+    if (!inLobby() || preparedFor === room || busy || loading) return;
+    if (getRoster()) learnSelf();
+    if (self && knowsMembers(room)) {
+      preparedFor = room;
+      return;
+    }
+    if (!getTabs().room || !canCover() || getDialogs().length || isTextField(document.activeElement)) {
+      readySince = 0;
+      return;
+    }
+    readySince ||= Date.now();
+    if (Date.now() - readySince < 1500) return; // let the page settle
+    preparedFor = room;
+    if (getRoster()) return;
+    loading = true;
+    stopRequested = false;
+    try {
+      await openRoster(room);
+      const end = Date.now() + 3000;
+      while (!(self && knowsMembers(room)) && Date.now() < end) {
+        checkStop(room);
+        learnSelf();
+        await sleep(50);
+      }
+    } catch {} finally {
+      loading = false;
+      settleChat();
     }
   }
 
@@ -1061,14 +1136,16 @@
     const room = location.pathname;
     try {
       let found = await fetchPeople(room);
-      if (!found) {
+      const { problem } = found;
+      if (problem) {
         const { online } = await openRoster(room);
         found = { online, people: await collectPeople(room) };
       }
       const { online, people } = found;
       if (!dialog.isConnected) {
         keepUntil = Date.now() + 60000;
-        showMessage('Room Details had to be opened first. Open the gift window again and tick "All in lobby".');
+        addWhenOpened = room;
+        showMessage(`Epal closed the gift window. Open it again and everyone is added by themselves. (Reason: ${problem})`);
         return;
       }
       const listed = getListed(dialog);
@@ -1154,6 +1231,8 @@
     (listed.closest('.min-h-12') || listed).after(box);
     dialog.setAttribute('data-epalext-large', '');
     keepOnScreen(dialog);
+    if (addWhenOpened === location.pathname && Date.now() < keepUntil) toggleLobby(dialog, box);
+    addWhenOpened = '';
   }
 
   // Epal's own Gift button sends to the lobby once people from it are added.
@@ -1205,7 +1284,7 @@
   } catch {}
 
   try {
-    chrome.storage.local.get('selfId', (saved) => { selfId ??= saved?.selfId ?? null; });
+    chrome.storage.local.get('self', (saved) => { self ??= saved?.self ?? null; });
   } catch {}
 
   document.addEventListener('click', onGiftClick, true);
@@ -1217,6 +1296,7 @@
     placeTracker();
     placeChat();
   });
+  setInterval(prepare, 500);
   let wasInLobby = false;
   new MutationObserver(() => {
     if (!inLobby()) {
@@ -1227,6 +1307,7 @@
     wasInLobby = true;
     addBox();
     settleChat();
+    raisePopups();
     if (!selfRead) learnSelf();
   }).observe(document.body, { childList: true, subtree: true });
   if (inLobby()) {

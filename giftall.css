@@ -30,6 +30,20 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   color: inherit;
 }
 
+/* One of Epal's popups, put on top of that chat. The box itself has no size. */
+[data-epalext-raised] {
+  position: absolute !important;
+  inset: 0 auto auto 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: visible !important;
+  background: none !important;
+  color: inherit !important;
+}
+
 /* Hidden, but still there to be used by the script. */
 [data-epalext-covered] > * {
   visibility: hidden !important;
