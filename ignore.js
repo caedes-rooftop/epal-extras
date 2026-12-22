@@ -153,7 +153,53 @@
     return fallback;
   }
 
+  // --- Names in your wallet ---
+  // Transactions have to stay complete, so only the name is covered there.
+
+  const COVERED = 'data-epalext-covered-name';
+  const covers = new Map(); // element with the name -> { button, name, shown }
+  const getWallets = () => [...document.querySelectorAll('table.wallet-transaction-table')].map((table) => table.closest('section') ?? table);
+
+  function coverNames(wallets) {
+    const names = new Set(ignored.map((p) => p.name).filter(Boolean));
+    const found = new Set();
+    for (const wallet of names.size ? wallets : []) {
+      const walker = document.createTreeWalker(wallet, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (names.has(text.data.trim())) found.add(text.parentElement);
+      }
+    }
+    for (const [node, { button }] of covers) {
+      if (found.has(node) && node.isConnected) continue;
+      node.removeAttribute(COVERED);
+      button.remove();
+      covers.delete(node);
+    }
+    for (const node of found) {
+      const name = node.textContent.trim();
+      let cover = covers.get(node);
+      if (!cover) {
+        cover = { button: el('button', { type: 'button', className: 'epalext-show-name' }), name, shown: false };
+        const { button } = cover;
+        button.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation(); // the row may be clickable
+          covers.get(node).shown = !covers.get(node).shown;
+          update();
+        });
+        covers.set(node, cover);
+      }
+      if (cover.name !== name) Object.assign(cover, { name, shown: false }); // another transaction now
+      const label = cover.shown ? 'Hide' : 'Show';
+      if (cover.button.textContent !== label) cover.button.textContent = label;
+      if (node.hasAttribute(COVERED) === cover.shown) node.toggleAttribute(COVERED, !cover.shown);
+      if (node.nextSibling !== cover.button) node.after(cover.button);
+    }
+  }
+
   function hideAll() {
+    const wallets = getWallets();
+    coverNames(wallets);
     const found = new Set();
     if (ignored.length) {
       const inLobby = LOBBY_PATH.test(location.pathname);
@@ -163,7 +209,7 @@
         if (findPictures(toast).length) found.add(toast);
       }
       for (const img of findPictures(document)) {
-        if (img.closest('[data-sonner-toast], [id^="epalext"]') || panels.some((p) => p.contains(img))) continue;
+        if (img.closest('[data-sonner-toast], [id^="epalext"]') || [...panels, ...wallets].some((p) => p.contains(img))) continue;
         const dialog = img.closest('[role="dialog"]');
         // Gift windows stay complete, so nobody is gifted unseen; an open
         // profile was opened on purpose.

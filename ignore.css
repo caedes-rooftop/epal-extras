@@ -2,6 +2,32 @@
   display: none !important;
 }
 
+/* The name stays in the page, so Epal's own code is not disturbed. */
+[data-epalext-covered-name] {
+  font-size: 0 !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-epalext-covered-name]::before {
+  content: '\2022\2022\2022\2022\2022\2022';
+  color: #a9a6bb;
+  font-size: 14px;
+  letter-spacing: 2px;
+}
+
+.epalext-show-name {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #a9a6bb;
+  font-size: 12px;
+  line-height: 20px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .epalext-ignore {
   display: flex;
   justify-content: center;
