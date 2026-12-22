@@ -101,11 +101,6 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   opacity: 0.5;
 }
 
-.epalext-person[data-gifted]:not([aria-checked="true"]) img {
-  filter: grayscale(1);
-  opacity: 0.3;
-}
-
 .epalext-person[aria-checked="true"] {
   border-color: #7255fa;
 }
@@ -189,15 +184,6 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
 #epalext-giftall .summary {
   color: #a9a6bb;
   font-size: 13px;
-}
-
-#epalext-giftall .note {
-  color: #ffc46b;
-  font-size: 13px;
-}
-
-#epalext-giftall .note:empty {
-  display: none;
 }
 
 #epalext-giftall .names {

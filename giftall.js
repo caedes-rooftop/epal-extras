@@ -11,8 +11,6 @@
   const MAX_INTERRUPTIONS = 30; // the same, when a click of yours closed it
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
   const SCROLL_WAIT = 250; // for more people to load while scrolling
-  const REMEMBER = 12 * 60 * 60 * 1000; // how long "already gifted" is kept
-  const STORAGE_KEY = 'giftedRecently';
 
   const SUCCESS_TEXT = /gift success/i;
   const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
@@ -196,39 +194,6 @@
   // The quantity picker is right before the Gift button.
   const getQuantity = (dialog) => getSendButton(dialog)?.previousElementSibling?.textContent.trim();
 
-  // --- Remembering who already got a gift ---
-
-  let gifted = {}; // { [room]: { [person key]: { at, state } } }
-
-  function loadGifted() {
-    return new Promise((resolve) => {
-      try {
-        chrome.storage.local.get(STORAGE_KEY, (data) => {
-          const saved = data?.[STORAGE_KEY];
-          if (saved && typeof saved === 'object') gifted = saved;
-          for (const [room, people] of Object.entries(gifted)) {
-            for (const [key, entry] of Object.entries(people)) {
-              if (!(Date.now() - entry?.at < REMEMBER)) delete people[key];
-            }
-            if (!Object.keys(people).length) delete gifted[room];
-          }
-          resolve();
-        });
-      } catch {
-        resolve();
-      }
-    });
-  }
-
-  function remember(room, key, state) {
-    gifted[room] ??= {};
-    if (state) gifted[room][key] = { at: Date.now(), state };
-    else delete gifted[room][key];
-    try {
-      chrome.storage.local.set({ [STORAGE_KEY]: gifted });
-    } catch {}
-  }
-
   // --- Sending ---
 
   async function closePopups(room) {
@@ -282,9 +247,6 @@
     // Check everything again right before sending.
     const button = await waitFor(isReady, room, `the gift for ${person.name} could not be prepared`);
 
-    // Saved before the click: if the page dies now, this person is not
-    // gifted a second time by accident.
-    remember(room, person.key, 'unclear');
     toasts = [];
     pace.gap = Date.now() - pace.sentAt;
     pace.sentAt = Date.now();
@@ -295,14 +257,8 @@
 
     const end = Date.now() + RESULT_TIMEOUT;
     while (!toasts.length && Date.now() < end) await sleep(50);
-    if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
-      remember(room, person.key, 'sent');
-      return 'sent';
-    }
-    if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) {
-      remember(room, person.key, null);
-      return 'too fast';
-    }
+    if (toasts.some((t) => SUCCESS_TEXT.test(t))) return 'sent';
+    if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) return 'too fast';
     throw new Stop(toasts.length
       ? `Stopped at ${person.name}. Epal says: "${toasts[0].slice(0, 120)}".`
       : `Stopped: Epal did not confirm the gift for ${person.name}. Check the chat before gifting them again.`);
@@ -410,10 +366,9 @@
   }
 
   // Resolves with true when the user really wants to send.
-  function confirmSend(gift, people, room) {
+  function confirmSend(gift, people) {
     return new Promise((resolve) => {
       const n = people.length;
-      const again = people.filter((p) => gifted[room]?.[p.key]).map((p) => p.name);
       const cancel = el('button', { type: 'button', textContent: 'Cancel' });
       const send = el('button', { type: 'button', className: 'primary', textContent: `Send ${n} gift${n === 1 ? '' : 's'}` });
       const dialog = openWindow(
@@ -421,7 +376,6 @@
           el('h3', { textContent: `Gift ${gift.name} to ${n} ${n === 1 ? 'person' : 'people'}?` }),
           el('p', { className: 'summary', textContent: `1 each. You have ${gift.owned}.` }))),
         el('p', { className: 'names', textContent: people.map((p) => p.name).join(', ') }),
-        el('p', { className: 'note', textContent: again.length ? `Already gifted or maybe gifted: ${again.join(', ')}.` : '' }),
         el('footer', {}, cancel, send),
       );
       let answer = false;
@@ -481,12 +435,11 @@
     box.querySelector('.epalext-lobby-count').textContent = avatars.length ? `${n} of ${avatars.length} added` : '';
   }
 
-  function makeAvatar(box, person, state) {
+  function makeAvatar(box, person) {
     const avatar = el('button', { type: 'button', className: 'epalext-person' }, el('img', { src: person.avatar, alt: '' }));
     avatar.setAttribute('role', 'checkbox');
     avatar.setAttribute('aria-label', person.name);
-    avatar.title = state ? `${person.name} (${state === 'sent' ? 'already gifted' : 'maybe gifted, check the chat'})` : person.name;
-    avatar.toggleAttribute('data-gifted', !!state);
+    avatar.title = person.name;
     avatar.addEventListener('click', () => {
       avatar.setAttribute('aria-checked', String(!isChosen(avatar)));
       updateBox(box);
@@ -508,7 +461,6 @@
     stopRequested = false;
     const room = location.pathname;
     try {
-      await loadGifted();
       const { online } = await openRoster(room);
       const people = await collectPeople(room);
       if (!dialog.isConnected) {
@@ -519,9 +471,8 @@
       const keys = new Set(listed.map((b) => readListed(b).key));
       let free = MAX_PEOPLE - listed.filter(isTicked).length;
       const avatars = people.filter((p) => !keys.has(p.key)).map((person) => {
-        const state = gifted[room]?.[person.key]?.state;
-        const avatar = makeAvatar(box, person, state);
-        avatar.setAttribute('aria-checked', String(!state && free-- > 0));
+        const avatar = makeAvatar(box, person);
+        avatar.setAttribute('aria-checked', String(free-- > 0));
         return avatar;
       });
       list.replaceChildren(...avatars);
@@ -580,7 +531,7 @@
     stopRequested = false;
     const room = location.pathname;
     try {
-      if (!await confirmSend(gift, people, room)) return;
+      if (!await confirmSend(gift, people)) return;
       const progress = openProgress(people.length);
       const result = await giftAll(room, people, gift.name, progress.update);
       busy = false;
@@ -591,6 +542,11 @@
       busy = false;
     }
   }
+
+  // Version 0.8.0 and older saved who was gifted.
+  try {
+    chrome.storage.local.remove('giftedRecently');
+  } catch {}
 
   document.addEventListener('click', onGiftClick, true);
   new MutationObserver(addBox).observe(document.body, { childList: true, subtree: true });
