@@ -8,6 +8,9 @@
   const MAX_TRIES = 6; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
+  const CONFIRM_TIMEOUT = 5000;
+  const ALBUM = /\/album\/(\d+)\//; // the user id in an avatar's address
+  const AHEAD_TIMEOUT = 2500;
   const MAX_FAILS = 3; // people in a row that could not be gifted before stopping
   const MAX_INTERRUPTIONS = 30; // the same, when a click of yours closed it
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
@@ -18,6 +21,9 @@
 
   const SUCCESS_TEXT = /gift success/i;
   const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
+
+  let answer = 0; // status of Epal's last gift request
+  let clickedAt = 0;
 
   class Stop extends Error {}
   class StepFailed extends Stop {} // before sending, so trying again is safe
@@ -104,18 +110,29 @@
     return { list, room, chat };
   }
 
+  // Opens Room Details without showing it: the chat stays in view.
   async function openRoster(room) {
-    // During a run the tab is never switched, so the page stays yours.
-    if (!getRoster() && !busy) {
+    if (!getRoster()) {
+      const covered = showChat();
       const { room: tab } = getTabs();
-      // A plain click first: a full mouse press can close the gift window.
-      tab?.click();
-      const end = Date.now() + 1000;
-      while (!getRoster() && Date.now() < end) await sleep(50);
+      if (!busy) {
+        // A plain click first: a full mouse press can close the gift window.
+        pressing = true; // not a click of yours
+        tab?.click();
+        pressing = false;
+        const end = Date.now() + 1000;
+        while (!getRoster() && Date.now() < end) await sleep(50);
+      }
       if (!getRoster() && tab) press(tab);
-      if (getRoster()) showChat(); // stay in the chat, as far as you can see
+      try {
+        await waitFor(getRoster, room, 'The "Online" list in Room Details was not found');
+      } catch (error) {
+        if (covered) hideChat();
+        throw error;
+      }
     }
-    return waitFor(getRoster, room, 'The "Online" list in Room Details was not found');
+    learnSelf();
+    return getRoster() ?? waitFor(getRoster, room, 'The "Online" list in Room Details was not found');
   }
 
   // --- Live Chat while Room Details stays open ---
@@ -126,6 +143,35 @@
   let chat = null; // { panel, parents } while the copy is shown
   let loading = false; // true while the list of people is being read
   let keepUntil = 0; // keep Room Details open until the gift window is reopened
+
+  let tabsCopy = null; // looks like the tabs did with Live Chat selected
+
+  // While Room Details is open underneath, the tabs should still say Live Chat.
+  function rememberTabs() {
+    const { list, chat: tab } = getTabs();
+    if (chat || tab?.getAttribute('aria-selected') !== 'true') return;
+    tabsCopy = list.cloneNode(true);
+    for (const node of [tabsCopy, ...tabsCopy.querySelectorAll('*')]) {
+      for (const name of ['id', 'role', 'data-value', 'aria-controls', 'tabindex']) node.removeAttribute(name);
+    }
+    tabsCopy.classList.add('epalext-tabs-copy');
+    tabsCopy.setAttribute('aria-hidden', 'true');
+    const { color, font } = getComputedStyle(list);
+    Object.assign(tabsCopy.style, { color, font });
+  }
+
+  const FIELD = 'textarea, input:not([type]), input[type="text"]';
+
+  // Takes a half-written message along to the other copy of the chat.
+  function moveDraft(from, to) {
+    if (!from?.value || !to || to.value) return;
+    const { value } = from;
+    const set = (field, text) => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value').set.call(field, text);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    set(to, value);
+  }
 
   function placeChat() {
     const { list } = getTabs();
@@ -138,9 +184,17 @@
     for (const [name, value] of Object.entries(values)) {
       document.documentElement.style.setProperty(`--epalext-chat-${name}`, `${value}px`);
     }
-    document.documentElement.style.setProperty('--epalext-chat-background', getComputedStyle(side).backgroundColor);
+    if (tabsCopy?.isConnected) {
+      const r = list.getBoundingClientRect();
+      Object.assign(tabsCopy.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    }
     return values.width > 0 && values.height > 0;
   }
+
+  const canCover = () => {
+    const panel = document.querySelector('[data-voice-room-chat-panel="mobile"]');
+    return !!panel && !!panel.showPopover && (!!chat || !visible(panel));
+  };
 
   // Returns false when this layout has no usable copy of the chat.
   function showChat() {
@@ -151,7 +205,11 @@
     for (let p = panel.parentElement; p && p !== document.body; p = p.parentElement) {
       if (getComputedStyle(p).display === 'none') parents.push(p);
     }
-    chat = { panel, parents };
+    rememberTabs();
+    const side = getTabs().list?.closest('[data-voice-room-right-panel]');
+    const field = getRoster() ? null : side?.querySelector(FIELD);
+    const typing = !!field && field === document.activeElement;
+    chat = { panel, parents, side };
     if (!placeChat()) {
       chat = null;
       return false;
@@ -166,6 +224,12 @@
       hideChat();
       return false;
     }
+    side.setAttribute('data-epalext-covered', tabsCopy ? 'tabs' : '');
+    if (tabsCopy) document.body.append(tabsCopy);
+    placeChat();
+    const copy = panel.querySelector(FIELD);
+    moveDraft(field, copy);
+    if (typing) copy?.focus({ preventScroll: true });
     for (const el of panel.querySelectorAll('*')) {
       if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
     }
@@ -174,8 +238,10 @@
 
   function hideChat() {
     if (!chat) return;
-    const { panel, parents } = chat;
+    const { panel, parents, side } = chat;
     chat = null;
+    side.removeAttribute('data-epalext-covered');
+    tabsCopy?.remove();
     try {
       panel.hidePopover();
     } catch {}
@@ -186,7 +252,11 @@
 
   // Once nothing needs Room Details any more, really open Live Chat.
   function settleChat() {
+    if (chat && !chat.panel.isConnected) return hideChat(); // left the lobby
     if (!chat || busy || loading || getGiftDialog() || Date.now() < keepUntil) return;
+    // Not in the middle of a message.
+    const field = chat.panel.querySelector(FIELD);
+    if (field && (field === document.activeElement || field.value)) return;
     hideChat();
     const tab = getTabs().chat;
     if (tab) press(tab);
@@ -209,7 +279,7 @@
 
   const userId = (el) => {
     for (const img of el.querySelectorAll('img')) {
-      const m = img.src.match(/\/album\/(\d+)\//);
+      const m = img.src.match(ALBUM);
       if (m) return m[1];
     }
     return null;
@@ -252,14 +322,57 @@
     return null;
   }
 
+  // Your own row is the only one that is not a button.
+  let selfId = null;
+  let selfRead = false;
+  function learnSelf() {
+    const roster = getRoster();
+    if (!roster) return;
+    const ids = new Set([...roster.scroller.querySelectorAll('img')]
+      .filter((img) => !img.closest('button')).map((img) => img.src.match(ALBUM)?.[1]).filter(Boolean));
+    if (ids.size !== 1) return;
+    selfRead = true;
+    const [id] = ids;
+    if (id === selfId) return;
+    selfId = id;
+    try {
+      chrome.storage.local.set({ selfId });
+    } catch {}
+  }
+
+  // The list Epal itself loads for Room Details. Returns null when it cannot
+  // be used, so the list on the page is read instead.
+  async function fetchPeople(room) {
+    if (!selfId) return null;
+    try {
+      const get = globalThis.content?.fetch ?? fetch; // `content` is Firefox
+      const url = `${location.origin}/api/me/chatrooms/voice/${room.split('/').pop()}/members`;
+      const response = await get(url, { credentials: 'same-origin', signal: AbortSignal.timeout(4000) });
+      const { data } = JSON.parse(await response.text());
+      const people = data.members.map((m) => {
+        const avatar = String(m.avatar || '');
+        const id = avatar.match(ALBUM)?.[1] ?? null;
+        const name = String(m.nickname || '').trim();
+        return { key: id || `${name}|${avatar}`, id, name, avatar };
+      });
+      const unnamed = people.filter((p) => !p.id).map((p) => p.name);
+      const usable = people.length >= data.total && people.some((p) => p.id === selfId)
+        && new Set(people.map((p) => p.key)).size === people.length
+        && new Set(unnamed).size === unnamed.length && !unnamed.includes('');
+      return usable ? { online: data.total, people: people.filter((p) => p.id !== selfId) } : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function collectPeople(room) {
     const people = [];
     await scanRoster(room, (person) => { people.push(person); }, true);
     return people;
   }
 
-  async function findRow(room, key) {
-    const match = (person) => person.key === key;
+  async function findRow(room, { key, id, name }) {
+    const match = (person) => person.key === key || (!id && !person.id && person.name === name);
     const { scroller } = await openRoster(room);
     return getRows(scroller).find((row) => match(readPerson(row)))
       || await scanRoster(room, match, false)
@@ -320,30 +433,73 @@
 
   // --- Sending ---
 
-  async function closePopups(room) {
-    const open = () => getGiftDialog() || getDialogs().some((d) => d.querySelector('button[aria-label="Gift"]'));
-    if (!open()) return;
+  const hasPopup = () => getGiftDialog() || getDialogs().some((d) => d.querySelector('button[aria-label="Gift"]'));
+
+  function pressEscape() {
     document.body.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
     );
+  }
+
+  async function closePopups(room) {
+    if (!hasPopup()) return;
+    pressEscape();
     const end = Date.now() + 1500;
-    while (open() && Date.now() < end) {
+    while (hasPopup() && Date.now() < end) {
       checkStop(room);
       await pageChange();
     }
   }
 
   // Returns 'sent', 'left' or 'too fast'. Throws Stop for anything else.
-  async function giftOne(room, person, giftName, pace) {
+  // Opens the next profile while Epal is still confirming the current gift.
+  // Only a head start: when it fails, the profile is opened again as usual.
+  async function openAhead(room, next, pace) {
+    try {
+      await closePopups(room);
+      const roster = getRoster();
+      const row = roster && getRows(roster.scroller).find((r) => readPerson(r).key === next.key);
+      if (!row || stopRequested) return;
+      row.scrollIntoView({ block: 'nearest' });
+      press(row);
+      pace.opened = next.key;
+    } catch {}
+  }
+
+  async function giftOne(room, entry, next, giftName, pace) {
+    const { person } = entry;
     const startAt = Date.now();
-    await closePopups(room);
-    const row = await findRow(room, person.key);
+    const ahead = pace.opened === person.key;
+    pace.opened = null;
+    if (!ahead) await closePopups(room);
+    const row = await findRow(room, person);
     if (!row) return 'left';
-    row.scrollIntoView({ block: 'nearest' });
-    press(row);
-    const profile = await waitFor(() => getProfile(person), room, 'Their profile did not open');
+    const findProfile = () => getProfile(person);
+    let profile = null;
+    if (ahead) {
+      try {
+        profile = await waitFor(findProfile, room, 'Their profile did not open', AHEAD_TIMEOUT);
+      } catch (error) {
+        if (!(error instanceof StepFailed)) throw error;
+        if (!(error instanceof Interrupted)) pace.overlap = false; // no use on this page
+        await closePopups(room);
+      }
+    }
+    if (!profile) {
+      row.scrollIntoView({ block: 'nearest' });
+      press(row);
+      profile = await waitFor(findProfile, room, 'Their profile did not open');
+    }
     const profileAt = Date.now();
     press(profile.querySelector('button[aria-label="Gift"]'));
+    let opened = false;
+    // Epal may close the window when it gets round to confirming the last gift.
+    const checkOpen = () => {
+      if (getGiftDialog()) opened = true;
+      else if (opened && pace.early) {
+        throw userClickAt ? new Interrupted('Interrupted too often.') : new StepFailed('Their gift window closed.');
+      }
+    };
     await waitFor(() => {
       const d = getGiftDialog();
       return d && isFor(d, person);
@@ -352,6 +508,7 @@
     const tab = await waitFor(() => getGiftDialog()?.querySelector('[role="tab"][data-value="REWARD"]'), room, 'The Backpack tab was not found');
     if (tab.getAttribute('aria-selected') !== 'true') press(tab);
     const findCard = () => {
+      checkOpen();
       const card = getGiftDialog() && getCards(getGiftDialog()).find((c) => c.getAttribute('aria-label') === giftName);
       return card && readCard(card).owned !== null ? card : null;
     };
@@ -359,6 +516,7 @@
     if (!isSelected(card)) press(card);
 
     const isReady = () => {
+      checkOpen();
       const d = getGiftDialog();
       const gift = d && isFor(d, person) && getSelectedGift(d);
       const button = d && getSendButton(d);
@@ -375,6 +533,8 @@
     const button = await waitFor(isReady, room, 'The gift could not be prepared');
 
     toasts = [];
+    answer = 0;
+    clickedAt = performance.now();
     pace.sentAt = Date.now();
     pace.gap = pace.acceptedAt ? pace.sentAt - pace.acceptedAt : 0;
     pace.nextAt = pace.sentAt + pace.interval;
@@ -383,15 +543,40 @@
     sending = false;
 
     const end = Date.now() + RESULT_TIMEOUT;
-    while (!toasts.length && Date.now() < end) await pageChange();
-    if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
+    const done = () => {
       const steps = [profileAt - startAt, readyAt - profileAt, Date.now() - pace.sentAt];
       pace.acceptedAt = pace.sentAt;
       steps.forEach((ms, k) => { pace.steps[k] += ms; });
+    };
+    let started = false;
+    while (!toasts.length && Date.now() < end) {
+      // Accepted by Epal's server. The page only says so after reloading the
+      // balance, so that message is matched up later.
+      if (answer === 200 && pace.early) {
+        pace.pending.push(entry);
+        done();
+        return 'sent';
+      }
+      // Epal's server has accepted the gift, but the page still reloads the
+      // balance before it says so.
+      if (answer === 200 && next && pace.overlap && !started && !stopRequested) {
+        started = true;
+        await openAhead(room, next, pace);
+        continue;
+      }
+      await pageChange();
+    }
+    if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
+      done();
       return 'sent';
     }
     if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) return 'too fast';
     if (toasts.length) throw new Rejected(`Epal says: "${toasts[0].slice(0, 120)}"`);
+    if (started) {
+      // Probably because of the head start, so do without it from here on.
+      pace.overlap = false;
+      return 'unclear';
+    }
     throw new Unclear('Stopped: Epal did not confirm the last gift.');
   }
 
@@ -405,41 +590,71 @@
   // Fills in entry.status and entry.reason for everyone in `entries`.
   async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
-    const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0] };
+    const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0], opened: null, overlap: true, early: true, pending: [] };
     const result = { message: '', slowed: 0, seconds: 0, steps: pace.steps };
     let fails = 0; // in a row
+    // Messages come in the same order as the gifts they are about.
+    const onToast = async (text) => {
+      if (!pace.pending.length) return toasts.push(text);
+      if (SUCCESS_TEXT.test(text)) return pace.pending.shift();
+      // An error can also be about the gift that is being sent right now.
+      if (!answer) await sleep(150);
+      if ((answer && answer !== 200) || !pace.pending.length) return toasts.push(text);
+      const entry = pace.pending.shift();
+      entry.status = 'missed';
+      entry.reason = `Epal says: "${text.slice(0, 120)}"`;
+      pace.early = false; // wait for the message from here on
+      if (TOO_FAST_TEXT.test(text)) pace.interval = Math.max(pace.interval, 1000) + INTERVAL_STEP;
+    };
     const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
       for (const { addedNodes } of mutations) {
         for (const node of addedNodes) {
           if (!(node instanceof Element)) continue;
           const found = node.matches('[data-sonner-toast]') ? [node] : node.querySelectorAll('[data-sonner-toast]');
-          for (const toast of found) toasts.push(toast.textContent.trim());
+          for (const toast of found) onToast(toast.textContent.trim());
         }
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
+    // Tells when Epal's own request was answered, not what it contains.
+    const requests = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (entry.startTime >= clickedAt && /\/gift-sends$/.test(entry.name.split('?')[0])) answer = entry.responseStatus;
+      }
+    });
+    requests.observe({ type: 'resource' });
     document.addEventListener('pointerdown', onUserClick, true);
     document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
+    let opened = false;
     try {
-      for (const entry of entries) {
+      for (const [i, entry] of entries.entries()) {
         const { person } = entry;
+        const next = entries[i + 1]?.person;
         entry.status = 'now';
         let misses = 0;
         let interruptions = 0;
         for (let tries = 1; ;) {
           while (!getRoster()) {
             checkStop(room);
-            onProgress('Waiting: go back to Room Details to continue.');
-            await sleep(100);
+            // Without the copy of the chat it is only opened once, so you can leave.
+            if (getTabs().room && (!opened || canCover())) {
+              await openRoster(room);
+            } else {
+              onProgress('Waiting: go back to Room Details to continue.');
+              await sleep(100);
+            }
           }
+          opened = true;
+          if (userClickAt) pace.opened = null; // that click closed it
           userClickAt = 0;
           onProgress(`Gifting ${person.name}`);
           const focused = document.activeElement;
           let outcome;
           try {
-            outcome = await giftOne(room, person, giftName, pace);
+            outcome = await giftOne(room, entry, next, giftName, pace);
           } catch (error) {
+            if (error instanceof StepFailed && !(error instanceof Interrupted)) pace.early = false;
             // Often a click elsewhere on the page that closed the popup.
             if (error instanceof Interrupted ? ++interruptions < MAX_INTERRUPTIONS
               : error instanceof StepFailed && ++misses < MAX_MISSES) continue;
@@ -452,6 +667,10 @@
             outcome = 'failed';
           }
           if (outcome === 'sent') entry.status = 'sent';
+          if (outcome === 'unclear') {
+            entry.status = 'missed';
+            entry.reason = 'Not confirmed by Epal, check the chat';
+          }
           if (outcome === 'left') entry.reason = 'Left the lobby';
           if (outcome === 'left' || outcome === 'failed') entry.status = 'missed';
           if (outcome === 'failed' && ++fails >= MAX_FAILS) throw new Stop(`Stopped: ${MAX_FAILS} people in a row could not be gifted.`);
@@ -473,7 +692,12 @@
     } catch (error) {
       result.message = error instanceof Stop ? error.message : `Stopped by an error: ${error.message}`;
     } finally {
+      const end = Date.now() + CONFIRM_TIMEOUT;
+      while (pace.pending.length && Date.now() < end) await sleep(50);
+      result.quiet = pace.pending.length;
       observer.disconnect();
+      requests.disconnect();
+      if (hasPopup()) pressEscape();
       document.removeEventListener('pointerdown', onUserClick, true);
       userClickAt = 0;
       document.documentElement.removeAttribute('data-epalext-gifting');
@@ -604,6 +828,7 @@
           result.message,
           `${sent} of ${entries.length} gifts sent.`,
           sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
+          result.quiet ? `${result.quiet} accepted by Epal's server without a message on the page.` : '',
           // Shows which step is worth speeding up.
           sent > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
           result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}, now ${result.interval.toFixed(1)}s between gifts.` : '',
@@ -662,8 +887,12 @@
     stopRequested = false;
     const room = location.pathname;
     try {
-      const { online } = await openRoster(room);
-      const people = await collectPeople(room);
+      let found = await fetchPeople(room);
+      if (!found) {
+        const { online } = await openRoster(room);
+        found = { online, people: await collectPeople(room) };
+      }
+      const { online, people } = found;
       if (!dialog.isConnected) {
         keepUntil = Date.now() + 60000;
         showMessage('Room Details had to be opened first. Open the gift window again and tick "All in lobby".');
@@ -787,7 +1016,12 @@
     chrome.storage.local.remove('giftedRecently');
   } catch {}
 
+  try {
+    chrome.storage.local.get('selfId', (saved) => { selfId ??= saved?.selfId ?? null; });
+  } catch {}
+
   document.addEventListener('click', onGiftClick, true);
+  document.addEventListener('focusout', () => setTimeout(settleChat));
   for (const type of ['pointerdown', 'mousedown', 'click']) {
     document.addEventListener(type, onTabEvent, true);
   }
@@ -798,6 +1032,8 @@
   new MutationObserver(() => {
     addBox();
     settleChat();
+    if (!selfRead) learnSelf();
   }).observe(document.body, { childList: true, subtree: true });
   addBox();
+  learnSelf();
 })();

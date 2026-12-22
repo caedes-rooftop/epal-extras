@@ -26,8 +26,31 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   margin: 0 !important;
   padding: 0 12px 12px !important;
   border: 0 !important;
-  background: var(--epalext-chat-background, #0b0a10) !important;
+  background: transparent !important;
   color: inherit;
+}
+
+/* Hidden, but still there to be used by the script. */
+[data-epalext-covered] > * {
+  visibility: hidden !important;
+}
+
+[data-epalext-covered] [role="tablist"],
+[data-epalext-covered] [role="tablist"] *,
+[data-epalext-chat] {
+  visibility: visible !important;
+}
+
+[data-epalext-covered="tabs"] [role="tablist"] {
+  opacity: 0 !important; /* its copy is shown instead */
+}
+
+.epalext-tabs-copy {
+  position: fixed !important;
+  z-index: 60;
+  box-sizing: border-box;
+  margin: 0 !important;
+  pointer-events: none !important;
 }
 
 /* Epal's gift window, larger so more gifts fit. */
