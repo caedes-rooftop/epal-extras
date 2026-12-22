@@ -2,7 +2,8 @@
   'use strict';
 
   const PANEL_ID = 'pet-lucky-draw-description';
-  const BOX_ID = 'epalext-autodraw';
+  const STATUS_ID = 'epalext-autodraw-status';
+  const TOGGLE_CLASS = 'epalext-autodraw-toggle';
   const TICK = 250; // ms between checks while auto-draw is running
   const PAUSE = 4000; // ms between one finished draw and the next; Epal rejects faster draws
   const MAX_PAUSE = 60000; // longest pause when backing off
@@ -16,18 +17,23 @@
   // Only these two buttons can ever be clicked. The label must match exactly,
   // so if Epal changes the wording, auto-draw stops instead of guessing.
   const KINDS = {
-    free: { label: 'Auto-draw free draws', text: /^Draw for free \((\d+)(?:\+(\d+))?\)$/ },
-    ev: { label: 'Auto-draw ev draws', text: /^(\d+)ev to Draw\((\d+)\)$/ },
+    free: { label: 'Auto-draw all free draws', text: /^Draw for free \((\d+)(?:\+(\d+))?\)$/ },
+    ev: { label: 'Auto-draw all ev draws', text: /^(\d+)ev to Draw\((\d+)\)$/ },
   };
   const ORDER = ['free', 'ev'];
 
-  // Epal's error message is looked for only in toast-like elements, so chat
-  // messages with the same words are ignored.
-  const TOAST = '[role="alert"], [role="status"], [data-sonner-toast], [class*="toast" i]';
+  // Epal shows "Operation is too frequent, try again later" in a Sonner toast.
+  // Only toast-like elements are checked, so chat messages with the same words
+  // are ignored.
+  const TOAST = '[data-sonner-toast], [data-sonner-toaster], [role="alert"], [role="status"], [class*="toast" i]';
   const ERROR_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit|try again|please wait|busy|error|fail/i;
   const FLAGGED_TEXT = /\bbots?\b|automated|unusual|suspicious|captcha|verify/i;
 
-  const active = { free: false, ev: false };
+  // Ticking a box only arms auto-draw. Pressing that draw button starts it:
+  // the press is the first draw, and the rest follow.
+  const armed = { free: false, ev: false };
+  let running = null; // kind being auto-drawn
+  let selfClick = false; // true while this script clicks a button
   let status = '';
   let evPrice = null; // price when the run started
   let pending = null; // { kind, before, balance, since } while waiting for a draw to finish
@@ -71,13 +77,11 @@
   }
 
   function render() {
-    const box = document.getElementById(BOX_ID);
-    if (!box) return;
-    for (const kind of ORDER) {
-      box.querySelector(`input[value="${kind}"]`).checked = active[kind];
+    for (const input of document.querySelectorAll(`.${TOGGLE_CLASS} input`)) {
+      input.checked = armed[input.value];
     }
-    const p = box.querySelector('p');
-    if (p.textContent !== status) p.textContent = status;
+    const p = document.getElementById(STATUS_ID);
+    if (p && p.textContent !== status) p.textContent = status;
   }
 
   function setStatus(text) {
@@ -88,7 +92,8 @@
   const drawnText = () => `${drawn} draw${drawn === 1 ? '' : 's'} done.`;
 
   function stop(kind, reason) {
-    active[kind] = false;
+    armed[kind] = false;
+    running = null;
     setStatus(`${reason} ${drawnText()}`);
   }
 
@@ -96,7 +101,8 @@
     clearInterval(timer);
     timer = 0;
     pending = null;
-    active.free = active.ev = false;
+    running = null;
+    armed.free = armed.ev = false;
     status = '';
     render();
   }
@@ -125,7 +131,7 @@
       stop(kind, 'Stopped: ev changed but the number of draws left did not.');
     } else if (!button || ++tries >= MAX_TRIES) {
       stop(kind, `Stopped. ${why}`);
-    } else if (active[kind]) {
+    } else if (running === kind) {
       slowDown(now);
       setStatus(`${why} Trying again in ${pause / 1000}s. ${drawnText()}`);
     }
@@ -170,7 +176,9 @@
         tries = 0;
         if (siteError) slowDown(now);
         else nextAt = now + pause;
-        setStatus(`${drawnText()}${active[kind] ? ` Next in ${pause / 1000}s.` : ''}`);
+        setStatus(running === kind
+          ? `${drawnText()} Next in ${pause / 1000}s.`
+          : `Auto-draw off. ${drawnText()}`);
       } else if (siteError) {
         rejected(panel, button, now);
       } else if (button && isCovered(button.el)) {
@@ -182,7 +190,7 @@
       return;
     }
 
-    const kind = ORDER.find((k) => active[k]);
+    const kind = running;
     if (!kind) {
       clearInterval(timer);
       timer = 0;
@@ -214,53 +222,101 @@
     pending = { kind, before: button.left, balance: evBalance(panel), since: now };
     siteError = '';
     setStatus(`Drawing... ${drawnText()}`);
+    selfClick = true;
     button.el.click();
+    selfClick = false;
   }
 
   function onToggle(kind, checked) {
-    if (checked && !active.free && !active.ev) {
-      drawn = 0;
-      pause = PAUSE;
-    }
-    tries = 0;
-    active[kind] = checked;
-    if (kind === 'ev') evPrice = null;
-    notReadySince = 0;
-    if (checked) {
-      panelSeen = Date.now();
-      timer ||= setInterval(tick, TICK);
-    } else if (!active.free && !active.ev) {
+    armed[kind] = checked;
+    if (!checked && running === kind) {
+      running = null;
       setStatus(`Auto-draw off. ${drawnText()}`);
     }
   }
 
-  function addBox() {
+  // Runs before Epal handles the click.
+  function onClick(e) {
+    if (selfClick) return;
     const panel = getPanel();
-    if (!panel || document.getElementById(BOX_ID)) return;
-    const button = findButton(panel, 'free') || findButton(panel, 'ev');
-    if (!button) return;
+    const el = e.target.closest?.('button');
+    if (!panel || !el || !panel.contains(el)) return;
+    const kind = ORDER.find((k) => findButton(panel, k)?.el === el);
+    if (!kind) return;
 
-    const box = document.createElement('div');
-    box.id = BOX_ID;
-    for (const kind of ORDER) {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.value = kind;
-      input.addEventListener('change', () => onToggle(kind, input.checked));
-      label.append(input, KINDS[kind].label);
-      box.append(label);
+    if (running || pending) {
+      // An extra draw now would be too quick for Epal.
+      e.preventDefault();
+      e.stopPropagation();
+      return;
     }
-    const p = document.createElement('p');
-    p.setAttribute('role', 'status');
-    box.append(p);
-    button.el.parentElement.after(box);
-    render();
+    if (!armed[kind]) return;
+
+    const now = Date.now();
+    const button = findButton(panel, kind);
+    running = kind;
+    drawn = 0;
+    tries = 0;
+    pause = PAUSE;
+    evPrice = null;
+    notReadySince = 0;
+    siteError = '';
+    panelSeen = now;
+    pending = { kind, before: button.left, balance: evBalance(panel), since: now };
+    if (kind === 'ev') evPrice = button.price;
+    setStatus('Drawing... Untick Auto to stop.');
+    timer ||= setInterval(tick, TICK);
+  }
+
+  // The toggles sit on top of Epal's buttons instead of inside them, because a
+  // checkbox inside a button does not get clicks reliably in every browser.
+  function placeToggles() {
+    const panel = getPanel();
+    if (!panel) return;
+    let group = null;
+    for (const kind of ORDER) {
+      const button = findButton(panel, kind);
+      if (!button) {
+        panel.querySelector(`.${TOGGLE_CLASS} input[value="${kind}"]`)?.parentElement.remove();
+        continue;
+      }
+      group = button.el.parentElement;
+
+      let input = group.querySelector(`.${TOGGLE_CLASS} input[value="${kind}"]`);
+      if (!input) {
+        const label = document.createElement('label');
+        label.className = TOGGLE_CLASS;
+        label.title = `${KINDS[kind].label}: tick, then press the button to start`;
+        input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = kind;
+        input.checked = armed[kind];
+        input.setAttribute('aria-label', label.title);
+        input.addEventListener('change', () => onToggle(kind, input.checked));
+        label.append(input, 'Auto');
+        group.append(label);
+      }
+      const { style } = input.parentElement;
+      const top = `${button.el.offsetTop}px`;
+      const height = `${button.el.offsetHeight}px`;
+      if (style.top !== top) style.top = top;
+      if (style.height !== height) style.height = height;
+      input.parentElement.hidden = button.left === 0;
+    }
+    if (group && !document.getElementById(STATUS_ID)) {
+      const p = document.createElement('p');
+      p.id = STATUS_ID;
+      p.setAttribute('role', 'status');
+      p.textContent = status;
+      group.after(p);
+    }
   }
 
   new MutationObserver((mutations) => {
     watchForErrors(mutations);
-    addBox();
-  }).observe(document.body, { childList: true, subtree: true });
-  addBox();
+    placeToggles();
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  document.addEventListener('click', onClick, true);
+  window.addEventListener('resize', placeToggles);
+  placeToggles();
 })();
