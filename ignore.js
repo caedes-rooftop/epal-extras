@@ -10,6 +10,7 @@
   const GIFT_WINDOW = '[data-im-gift-scroll]';
   const PROFILE_GIFT = 'button[aria-label="Gift"]';
   const MAX_ROW = 320; // px; anything taller is more than one row of a list
+  const SMALL_ROW = 160;
   const UNDO_TIME = 8000;
 
   let ignored = []; // { id, name, avatar }; id is null for people without a picture
@@ -93,8 +94,21 @@
   const findPictures = (root) => ignored.filter((p) => p.id)
     .flatMap((p) => [...root.querySelectorAll(`img[src*="/album/${p.id}/"]`)]);
 
-  // Their row in any other list: messages, following, followers. Epal's markup
-  // there is not known, so it goes by what is around: the largest element with
+  // Epal's own rows: a wide button in the side bar and the message list, and a
+  // block with a line under it in following and followers.
+  const ROW_BUTTON = 'button.w-full.text-left';
+  const ROW_BLOCK = '.border-b.border-outline-normal';
+  function findKnownRow(img) {
+    let row = img.closest(ROW_BUTTON) ?? img.closest(ROW_BLOCK);
+    if (!row || !row.textContent.trim() || row.getBoundingClientRect().height > MAX_ROW) return null;
+    if ([...row.querySelectorAll('img')].some((other) => (albumOf(other) ?? albumOf(img)) !== albumOf(img))) return null;
+    // The message list puts each button in a place of its own.
+    const place = row.closest('.absolute.left-0.right-0');
+    if (place && place.querySelectorAll(ROW_BUTTON).length === 1) row = place;
+    return row;
+  }
+
+  // Their row in any other list, where it goes by what is around: the largest element with
   // only them in it, next to others like it. When unsure, nothing is hidden.
   function findRow(img) {
     const id = albumOf(img);
@@ -104,8 +118,11 @@
       const parent = node.parentElement;
       if (node.matches('main, header, nav, form, [role="dialog"], [role="main"]')
         || node.querySelector('textarea, [role="tablist"], main') || node.getBoundingClientRect().height > MAX_ROW) break;
-      const isLike = (other) => other !== node && other.tagName === node.tagName && other.className === node.className
-        && other.querySelector('img') && other.textContent.trim();
+      // The first or last row can look a little different, so a small one next
+      // to someone else's is enough too.
+      const isLike = (other) => other !== node && other.tagName === node.tagName && other.querySelector('img') && other.textContent.trim()
+        && (other.className === node.className || (node.getBoundingClientRect().height <= SMALL_ROW
+          && [...other.querySelectorAll('img')].some((i) => albumOf(i) && albumOf(i) !== id)));
       if (node.textContent.trim() && [...parent.children].some(isLike)) return node;
       if (isRow(node) && node.textContent.trim()) fallback = node;
       if ([...parent.querySelectorAll('img')].some((other) => (albumOf(other) ?? id) !== id)) {
@@ -128,9 +145,11 @@
         if (img.closest('[data-sonner-toast], [id^="epalext"]') || panels.some((p) => p.contains(img))) continue;
         const dialog = img.closest('[role="dialog"]');
         // Gift windows stay complete, so nobody is gifted unseen; an open
-        // profile was opened on purpose; people on mic can be heard anyway.
-        if (dialog ? dialog.querySelector(`${GIFT_WINDOW}, ${PROFILE_GIFT}`) : inLobby && !img.closest('[data-base-ui-portal]')) continue;
-        const row = findRow(img);
+        // profile was opened on purpose.
+        if (dialog?.querySelector(`${GIFT_WINDOW}, ${PROFILE_GIFT}`)) continue;
+        // People on mic can be heard anyway, so in a lobby only known rows count.
+        const onStage = inLobby && !dialog && !img.closest('[data-base-ui-portal]');
+        const row = findKnownRow(img) ?? (onStage ? null : findRow(img));
         if (row) found.add(row);
       }
     }
