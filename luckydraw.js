@@ -4,10 +4,14 @@
   const PANEL_ID = 'pet-lucky-draw-description';
   const STATUS_ID = 'epalext-autodraw-status';
   const TOGGLE_CLASS = 'epalext-autodraw-toggle';
-  const TICK = 250; // ms between checks while auto-draw is running
-  const PAUSE = 2000; // ms between one finished draw and the next; Epal rejects faster draws
-  const MAX_PAUSE = 60000; // longest pause when backing off
-  const MAX_TRIES = 5; // attempts at one draw; the pause doubles after each rejected one
+  const TICK = 100; // ms between checks while auto-draw is running
+  // Epal rejects a draw made within about 3s of the last accepted one. In a
+  // timing test every gap of 3.65s or more worked and the longest rejected gap
+  // was 3.34s. A rejected draw does not restart the wait.
+  const DRAW_INTERVAL = 3700; // ms from one draw click to the next
+  const INTERVAL_STEP = 500; // ms added for the rest of the run after a rejected draw
+  const RETRY_DELAY = 2000; // ms before retrying; doubles with each rejection in a row
+  const MAX_TRIES = 5; // attempts at one draw before giving up
   const RESULT_TIMEOUT = 10000; // treat the draw as rejected if the count has not dropped
   const SETTLE = 1000; // the result must stay unchanged this long to count as shown
   const SHOW_TIMEOUT = 15000; // carry on if the count dropped but no result is recognised
@@ -38,7 +42,8 @@
   let status = '';
   let evPrice = null; // price when the run started
   let pending = null; // { kind, before, balance, since } while waiting for a draw to finish
-  let pause = PAUSE; // current pause, longer once a draw was rejected
+  let interval = DRAW_INTERVAL; // current spacing, longer once a draw was rejected
+  let clickedAt = 0; // time of the last draw click
   let tries = 0; // rejected attempts in a row
   let siteError = ''; // error message Epal showed since the last click
   let nextAt = 0;
@@ -120,11 +125,6 @@
     return html !== '' && now - pending.htmlSince >= SETTLE;
   }
 
-  function slowDown(now) {
-    pause = Math.min(pause * 2, MAX_PAUSE);
-    nextAt = now + pause;
-  }
-
   function rejected(panel, button, now) {
     const { kind, balance } = pending;
     const why = siteError ? `Epal says: "${siteError}".` : 'The number of draws left did not change.';
@@ -134,8 +134,10 @@
     } else if (!button || ++tries >= MAX_TRIES) {
       stop(kind, `Stopped. ${why}`);
     } else if (running === kind) {
-      slowDown(now);
-      setStatus(`${why} Trying again in ${pause / 1000}s. ${drawnText()}`);
+      const delay = RETRY_DELAY * 2 ** (tries - 1);
+      interval += INTERVAL_STEP;
+      nextAt = now + delay;
+      setStatus(`${why} Trying again in ${Math.ceil(delay / 1000)}s. ${drawnText()}`);
     }
   }
 
@@ -176,10 +178,10 @@
         pending = null;
         drawn++;
         tries = 0;
-        if (siteError) slowDown(now);
-        else nextAt = now + pause;
+        if (siteError) interval += INTERVAL_STEP;
+        nextAt = clickedAt + interval;
         setStatus(running === kind
-          ? `${drawnText()} Next in ${pause / 1000}s.`
+          ? `${drawnText()} Untick to stop.`
           : `Auto-draw off. ${drawnText()}`);
       } else if (siteError) {
         rejected(panel, button, now);
@@ -223,6 +225,7 @@
 
     pending = { kind, before: button.left, balance: evBalance(panel), since: now };
     siteError = '';
+    clickedAt = now;
     setStatus(`Drawing... ${drawnText()}`);
     selfClick = true;
     button.el.click();
@@ -261,7 +264,8 @@
     running = kind;
     drawn = 0;
     tries = 0;
-    pause = PAUSE;
+    interval = DRAW_INTERVAL;
+    clickedAt = now;
     evPrice = null;
     notReadySince = 0;
     siteError = '';
