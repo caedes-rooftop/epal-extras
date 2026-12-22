@@ -8,6 +8,9 @@
   const MAX_TRIES = 6; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
+  const PRELOAD_GROUP = 5;
+  const MAX_FLYING = 3; // gifts sent but not answered yet
+  const REFUSED_WAIT = 2000;
   const CONFIRM_TIMEOUT = 5000;
   const ALBUM = /\/album\/(\d+)\//; // the user id in an avatar's address
   const AHEAD_TIMEOUT = 2500;
@@ -24,6 +27,8 @@
 
   let answer = 0; // status of Epal's last gift request
   let clickedAt = 0;
+  let preloadHelps = true; // false once Epal turned out not to remember profiles
+  let profileAnswers = 0; // how many profiles Epal has loaded
 
   class Stop extends Error {}
   class StepFailed extends Stop {} // before sending, so trying again is safe
@@ -469,6 +474,49 @@
     } catch {}
   }
 
+  // Has Epal load everyone's profile before the first gift. Only useful when it
+  // remembers them, which the first group shows. Returns what to report.
+  async function preload(room, people) {
+    if (people.length < PRELOAD_GROUP || !preloadHelps) return '';
+    const startAt = Date.now();
+    for (let i = 0; i < people.length; i += PRELOAD_GROUP) {
+      const group = people.slice(i, i + PRELOAD_GROUP);
+      const before = profileAnswers;
+      let asked = 0;
+      let first = null;
+      for (const person of group) {
+        const row = await findRow(room, person);
+        if (!row) continue;
+        first ??= person;
+        asked++;
+        row.scrollIntoView({ block: 'nearest' });
+        press(row);
+        await sleep(40);
+      }
+      let answers = before;
+      let quietSince = Date.now();
+      while (answers < before + asked && Date.now() - quietSince < 1200) {
+        checkStop(room);
+        await sleep(20);
+        if (profileAnswers === answers) continue;
+        answers = profileAnswers;
+        quietSince = Date.now();
+      }
+      await closePopups(room);
+      if (answers === before) return ''; // nothing to load, or not visible here
+      if (i > 0 || !first) continue;
+      const row = await findRow(room, first);
+      if (row) press(row);
+      const quick = Date.now() + 250;
+      while (!getProfile(first) && Date.now() < quick) await pageChange();
+      const remembered = !!getProfile(first);
+      await closePopups(room);
+      preloadHelps = remembered;
+      if (!remembered) return 'Preloading profiles did not help, so it was skipped.';
+    }
+    return `Preloaded the profiles in ${((Date.now() - startAt) / 1000).toFixed(1)}s.`;
+  }
+
   async function giftOne(room, entry, next, giftName, pace) {
     const { person } = entry;
     const startAt = Date.now();
@@ -524,7 +572,7 @@
       const gift = d && isFor(d, person) && getSelectedGift(d);
       const button = d && getSendButton(d);
       return gift && gift.name === giftName && gift.owned >= 1 && getQuantity(d) === '1'
-        && button && !button.disabled ? button : null;
+        && button && !button.disabled && !button.classList.contains('pointer-events-none') ? button : null;
     };
     await waitFor(isReady, room, 'The gift could not be prepared');
     const readyAt = Date.now();
@@ -541,9 +589,20 @@
     pace.sentAt = Date.now();
     pace.gap = pace.acceptedAt ? pace.sentAt - pace.acceptedAt : 0;
     pace.nextAt = pace.sentAt + pace.interval;
+    if (pace.skip) {
+      // Do not wait: the answer is matched to this gift when it comes in.
+      pace.flights.push({ entry, at: clickedAt, sentAt: pace.sentAt, gap: pace.sentAt - pace.lastAt, status: 0, text: '', done: false });
+      pace.steps[0] += profileAt - startAt;
+      pace.steps[1] += readyAt - profileAt;
+    }
+    pace.lastAt = pace.sentAt;
     sending = true;
     button.click();
     sending = false;
+    if (pace.skip) {
+      await sleep(80); // let the request leave before the window is closed
+      return 'flying';
+    }
 
     const end = Date.now() + RESULT_TIMEOUT;
     const done = () => {
@@ -552,10 +611,12 @@
       steps.forEach((ms, k) => { pace.steps[k] += ms; });
     };
     let started = false;
+    let refusedAt = 0;
     while (!toasts.length && Date.now() < end) {
       // Accepted by Epal's server. The page only says so after reloading the
       // balance, so that message is matched up later.
       if (answer === 200 && pace.early) {
+        pace.skip ??= true; // answers can be seen here, so waiting is not needed
         pace.pending.push(entry);
         done();
         return 'sent';
@@ -566,6 +627,10 @@
         started = true;
         await openAhead(room, next, pace);
         continue;
+      }
+      if (answer >= 400 && answer < 500) {
+        refusedAt ||= Date.now();
+        if (Date.now() - refusedAt > REFUSED_WAIT) throw new Rejected(`Epal refused it (${answer})`);
       }
       if (location.pathname !== room && Date.now() - pace.sentAt > 3000) break; // no message will come
       await pageChange();
@@ -594,22 +659,85 @@
   // Fills in entry.status and entry.reason for everyone in `entries`.
   async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
-    const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0], opened: null, overlap: true, early: true, pending: [] };
+    const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0], opened: null, overlap: true, early: true, pending: [],
+      // null until the first gift shows that Epal's answers can be seen.
+      skip: null, flights: [], lastAt: 0, slowedAt: 0 };
+    const queue = [...entries];
+    const flying = () => pace.flights.filter((f) => !f.done);
+    const miss = (entry, reason) => {
+      entry.status = 'missed';
+      entry.reason = reason;
+      fails++;
+    };
+    const tooFast = (entry, sentAt, gap) => {
+      result.slowed++;
+      if (sentAt >= pace.slowedAt) pace.interval = Math.max(pace.interval, Math.min(gap, 10000)) + INTERVAL_STEP;
+      pace.slowedAt = Date.now();
+      pace.nextAt = Date.now() + RETRY_DELAY;
+      queue.unshift(entry);
+    };
     const result = { message: '', slowed: 0, seconds: 0, steps: pace.steps };
     let fails = 0; // in a row
+    // Epal answered a gift that was not waited for.
+    const land = async (flight, status) => {
+      flight.status = status;
+      const { entry } = flight;
+      if (status === 200) {
+        flight.done = true;
+        entry.status = 'sent';
+        fails = 0;
+        pace.acceptedAt = Math.max(pace.acceptedAt, flight.sentAt);
+        pace.steps[2] += Date.now() - flight.sentAt;
+        pace.pending.push(entry);
+        return;
+      }
+      pace.skip = false; // careful from here on
+      await sleep(400); // the message on the page tells why
+      if (TOO_FAST_TEXT.test(flight.text) || (status === 429 && !flight.text)) tooFast(entry, flight.sentAt, flight.gap);
+      else if (flight.text) miss(entry, `Epal says: "${flight.text.slice(0, 120)}"`);
+      else if (status >= 400 && status < 500) queue.unshift(entry); // refused; the retry shows why
+      else miss(entry, 'Not confirmed by Epal, check the chat');
+      flight.done = true;
+    };
+    // Waits until few enough gifts are still unanswered.
+    const landed = async (all = false) => {
+      while (flying().length > (!all && pace.skip && queue.length ? MAX_FLYING - 1 : 0)) {
+        for (const flight of flying()) {
+          if (flight.status || Date.now() - flight.sentAt < RESULT_TIMEOUT) continue;
+          pace.skip = false;
+          flight.done = true;
+          miss(flight.entry, 'Not confirmed by Epal, check the chat');
+        }
+        await sleep(20);
+      }
+    };
     // Messages come in the same order as the gifts they are about.
     const onToast = async (text) => {
       if (location.pathname !== room) return; // about something else
-      if (!pace.pending.length) return toasts.push(text);
+      if (!pace.pending.length && !flying().length) return toasts.push(text);
       if (SUCCESS_TEXT.test(text)) return pace.pending.shift();
-      // An error can also be about the gift that is being sent right now.
-      if (!answer) await sleep(150);
-      if ((answer && answer !== 200) || !pace.pending.length) return toasts.push(text);
+      // Most likely about the oldest gift without a message. Taken out right
+      // away, so a message that comes in meanwhile is not matched to it.
       const entry = pace.pending.shift();
-      entry.status = 'missed';
-      entry.reason = `Epal says: "${text.slice(0, 120)}"`;
+      // An error can also be about a gift that is being sent right now.
+      if (!answer || flying().length) await sleep(150);
+      const refused = flying().find((f) => f.status && !f.text);
+      if (refused) {
+        refused.text = text;
+        if (entry) pace.pending.unshift(entry);
+        return;
+      }
+      if ((answer && answer !== 200) || !entry) {
+        if (entry) pace.pending.unshift(entry);
+        return toasts.push(text);
+      }
+      pace.skip = false;
       pace.early = false; // wait for the message from here on
-      if (TOO_FAST_TEXT.test(text)) pace.interval = Math.max(pace.interval, 1000) + INTERVAL_STEP;
+      if (TOO_FAST_TEXT.test(text)) {
+        entry.status = 'waiting';
+        return tooFast(entry, Date.now(), 1000);
+      }
+      miss(entry, `Epal says: "${text.slice(0, 120)}"`);
     };
     const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
@@ -625,7 +753,12 @@
     // Tells when Epal's own request was answered, not what it contains.
     const requests = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
-        if (entry.startTime >= clickedAt && /\/gift-sends$/.test(entry.name.split('?')[0])) answer = entry.responseStatus;
+        const url = entry.name.split('?')[0];
+        if (/\/viewer-state$/.test(url)) profileAnswers++;
+        if (!/\/gift-sends$/.test(url)) continue;
+        const flight = pace.flights.findLast((f) => f.at <= entry.startTime);
+        if (flight && !flight.status) land(flight, entry.responseStatus || -1);
+        else if (entry.startTime >= clickedAt) answer = entry.responseStatus;
       }
     });
     requests.observe({ type: 'resource' });
@@ -633,9 +766,22 @@
     document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
     let opened = false;
     try {
-      for (const [i, entry] of entries.entries()) {
+      for (;;) {
+        await landed();
+        if (fails >= MAX_FAILS) throw new Stop(`Stopped: ${MAX_FAILS} people in a row could not be gifted.`);
+        const entry = queue.shift();
+        if (!entry) {
+          // A late error can still put someone back in the queue.
+          const end = Date.now() + CONFIRM_TIMEOUT;
+          while (!queue.length && pace.pending.length && Date.now() < end) {
+            checkStop(room);
+            await sleep(50);
+          }
+          if (queue.length) continue;
+          break;
+        }
         const { person } = entry;
-        const next = entries[i + 1]?.person;
+        const next = queue[0]?.person;
         entry.status = 'now';
         let misses = 0;
         let interruptions = 0;
@@ -650,7 +796,15 @@
               await sleep(100);
             }
           }
-          opened = true;
+          if (!opened) {
+            opened = true;
+            onProgress('Loading the profiles...');
+            try {
+              result.preload = await preload(room, entries.map((e) => e.person));
+            } catch (error) {
+              if (!(error instanceof StepFailed)) throw error;
+            }
+          }
           if (userClickAt) pace.opened = null; // that click closed it
           userClickAt = 0;
           onProgress(`Gifting ${person.name}`);
@@ -659,7 +813,12 @@
           try {
             outcome = await giftOne(room, entry, next, giftName, pace);
           } catch (error) {
-            if (error instanceof StepFailed && !(error instanceof Interrupted)) pace.early = false;
+            if (error instanceof StepFailed && !(error instanceof Interrupted)) {
+              // Do less at once, one step at a time.
+              if (pace.skip) pace.skip = false;
+              else pace.early = false;
+              await landed(true);
+            }
             // Often a click elsewhere on the page that closed the popup.
             if (error instanceof Interrupted ? ++interruptions < MAX_INTERRUPTIONS
               : error instanceof StepFailed && ++misses < MAX_MISSES) continue;
@@ -698,6 +857,7 @@
       result.message = error instanceof Stop ? error.message : `Stopped by an error: ${error.message}`;
     } finally {
       const end = Date.now() + CONFIRM_TIMEOUT;
+      await landed(true);
       while (pace.pending.length && Date.now() < end && location.pathname === room) await sleep(50);
       result.quiet = pace.pending.length;
       observer.disconnect();
@@ -833,6 +993,7 @@
           result.message,
           `${sent} of ${entries.length} gifts sent.`,
           sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
+          result.preload || '',
           result.quiet ? `${result.quiet} accepted by Epal's server without a message on the page.` : '',
           // Shows which step is worth speeding up.
           sent > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
