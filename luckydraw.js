@@ -22,6 +22,7 @@
   const SETTLE = 1000; // the result must stay unchanged this long to count as shown
   const SHOW_TIMEOUT = 15000; // carry on if the count dropped but no result is recognised
   const READY_TIMEOUT = 10000; // give up if the button stays disabled
+  const COVERED_NOTICE = 3000; // say so if the button stays covered this long
   const PANEL_GRACE = 3000; // the panel may briefly disappear while it redraws
 
   // Only these two buttons can ever be clicked. The label must match exactly,
@@ -62,6 +63,7 @@
   let timer = 0;
   let panelSeen = 0;
   let notReadySince = 0;
+  let coveredSince = 0;
 
   const getPanel = () => document.getElementById(PANEL_ID);
 
@@ -84,6 +86,8 @@
 
   // True if something, such as a result popup, is on top of the button.
   function isCovered(el) {
+    // Epal makes the button unclickable while a draw loads. Nothing covers it then.
+    if (getComputedStyle(el).pointerEvents === 'none') return false;
     let r = el.getBoundingClientRect();
     if (r.top < 0 || r.bottom > window.innerHeight) {
       el.scrollIntoView({ block: 'nearest' });
@@ -235,13 +239,12 @@
         tries = 0;
         nextAt = clickedAt + interval;
         setStatus(running === kind
-          ? `${drawnText()} Untick to stop.`
+          ? `Drawing... ${drawnText()}`
           : `Auto-draw off. ${drawnText()}`);
       } else if (siteError) {
         rejected(panel, button, now);
       } else if (button && isCovered(button.el)) {
         pending.since = now;
-        setStatus('Close the popup to continue.');
       } else if (now - pending.since > RESULT_TIMEOUT) {
         rejected(panel, button, now);
       }
@@ -275,7 +278,14 @@
       return;
     }
     notReadySince = 0;
-    if (isCovered(button.el)) return setStatus('Close the popup to continue.');
+    if (isCovered(button.el)) {
+      coveredSince ||= now;
+      if (now - coveredSince > COVERED_NOTICE) {
+        setStatus(`Paused: something is covering the draw button. ${drawnText()}`);
+      }
+      return;
+    }
+    coveredSince = 0;
 
     pending = { kind, before: button.left, balance: evBalance(panel), since: now };
     siteError = '';
@@ -323,6 +333,7 @@
     clickedAt = now;
     evPrice = null;
     notReadySince = 0;
+    coveredSince = 0;
     siteError = '';
     panelSeen = now;
     pending = { kind, before: button.left, balance: evBalance(panel), since: now };
