@@ -61,6 +61,8 @@
 
   const visible = (el) => !!el && el.getClientRects().length > 0;
 
+  const inLobby = () => LOBBY_PATH.test(location.pathname);
+
   function checkStop(room) {
     if (stopRequested) throw new Stop('Stopped by you.');
     if (location.pathname !== room) throw new Stop('Stopped: you left the lobby.');
@@ -442,6 +444,7 @@
   }
 
   async function closePopups(room) {
+    checkStop(room); // never close anything outside the lobby
     if (!hasPopup()) return;
     pressEscape();
     const end = Date.now() + 1500;
@@ -564,6 +567,7 @@
         await openAhead(room, next, pace);
         continue;
       }
+      if (location.pathname !== room && Date.now() - pace.sentAt > 3000) break; // no message will come
       await pageChange();
     }
     if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
@@ -595,6 +599,7 @@
     let fails = 0; // in a row
     // Messages come in the same order as the gifts they are about.
     const onToast = async (text) => {
+      if (location.pathname !== room) return; // about something else
       if (!pace.pending.length) return toasts.push(text);
       if (SUCCESS_TEXT.test(text)) return pace.pending.shift();
       // An error can also be about the gift that is being sent right now.
@@ -693,11 +698,11 @@
       result.message = error instanceof Stop ? error.message : `Stopped by an error: ${error.message}`;
     } finally {
       const end = Date.now() + CONFIRM_TIMEOUT;
-      while (pace.pending.length && Date.now() < end) await sleep(50);
+      while (pace.pending.length && Date.now() < end && location.pathname === room) await sleep(50);
       result.quiet = pace.pending.length;
       observer.disconnect();
       requests.disconnect();
-      if (hasPopup()) pressEscape();
+      if (location.pathname === room && hasPopup()) pressEscape();
       document.removeEventListener('pointerdown', onUserClick, true);
       userClickAt = 0;
       document.documentElement.removeAttribute('data-epalext-gifting');
@@ -927,7 +932,7 @@
     let x = 0;
     let y = 0;
     const place = () => {
-      if (!dialog.isConnected) return stop();
+      if (!dialog.isConnected || !dialog.hasAttribute('data-epalext-large')) return stop();
       const r = holder.getBoundingClientRect();
       const shift = (start, size, room) => Math.max(EDGE, Math.min(start, room - EDGE - size)) - start;
       const newX = Math.round(shift(r.left - x, r.width, document.documentElement.clientWidth));
@@ -950,10 +955,25 @@
     place();
   }
 
+  // Everything here is for lobbies only. Epal changes pages without reloading,
+  // so whatever was changed is put back when you leave one.
+  function leaveLobby() {
+    document.documentElement.removeAttribute('data-epalext-gifting');
+    for (const dialog of document.querySelectorAll('[data-epalext-large]')) {
+      dialog.removeAttribute('data-epalext-large');
+      dialog.parentElement?.style.removeProperty('translate');
+      getBox(dialog)?.remove();
+    }
+    hideChat();
+  }
+
   function addBox() {
-    if (busy || !LOBBY_PATH.test(location.pathname)) return;
+    if (busy) return;
     const dialog = getGiftDialog();
     if (!dialog || getBox(dialog)) return;
+    // The lobby's own gift window has an "All" checkbox; the one in private
+    // messages is left alone.
+    if (![...dialog.querySelectorAll('[role="checkbox"]')].some((c) => !c.closest('[data-im-gift-scroll]'))) return;
     const listed = getListed(dialog)[0]?.parentElement;
     if (!listed) return;
     const all = el('button', { type: 'button', className: 'epalext-lobby-all' }, el('span', { className: 'box' }), 'All in lobby');
@@ -970,7 +990,7 @@
 
   // Epal's own Gift button sends to the lobby once people from it are added.
   function onGiftClick(e) {
-    if (sending) return;
+    if (sending || !inLobby()) return;
     const dialog = getGiftDialog();
     const box = dialog && getBox(dialog);
     const button = e.target.closest?.('button');
@@ -1029,11 +1049,21 @@
     placeTracker();
     placeChat();
   });
+  let wasInLobby = false;
   new MutationObserver(() => {
+    if (!inLobby()) {
+      if (wasInLobby) leaveLobby();
+      wasInLobby = false;
+      return;
+    }
+    wasInLobby = true;
     addBox();
     settleChat();
     if (!selfRead) learnSelf();
   }).observe(document.body, { childList: true, subtree: true });
-  addBox();
-  learnSelf();
+  if (inLobby()) {
+    wasInLobby = true;
+    addBox();
+    learnSelf();
+  }
 })();
