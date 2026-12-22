@@ -5,7 +5,7 @@
   const STATUS_ID = 'epalext-autodraw-status';
   const TOGGLE_CLASS = 'epalext-autodraw-toggle';
   const TICK = 250; // ms between checks while auto-draw is running
-  const PAUSE = 4000; // ms between one finished draw and the next; Epal rejects faster draws
+  const PAUSE = 2000; // ms between one finished draw and the next; Epal rejects faster draws
   const MAX_PAUSE = 60000; // longest pause when backing off
   const MAX_TRIES = 5; // attempts at one draw; the pause doubles after each rejected one
   const RESULT_TIMEOUT = 10000; // treat the draw as rejected if the count has not dropped
@@ -21,6 +21,7 @@
     ev: { label: 'Auto-draw all ev draws', text: /^(\d+)ev to Draw\((\d+)\)$/ },
   };
   const ORDER = ['free', 'ev'];
+  const ARMED_TEXT = 'Auto-draw is ready. Press the ticked button to start.';
 
   // Epal shows "Operation is too frequent, try again later" in a Sonner toast.
   // Only toast-like elements are checked, so chat messages with the same words
@@ -79,6 +80,7 @@
   function render() {
     for (const input of document.querySelectorAll(`.${TOGGLE_CLASS} input`)) {
       input.checked = armed[input.value];
+      input.parentElement.toggleAttribute('data-running', running === input.value);
     }
     const p = document.getElementById(STATUS_ID);
     if (p && p.textContent !== status) p.textContent = status;
@@ -232,6 +234,8 @@
     if (!checked && running === kind) {
       running = null;
       setStatus(`Auto-draw off. ${drawnText()}`);
+    } else if (!running && !pending) {
+      setStatus(armed.free || armed.ev ? ARMED_TEXT : '');
     }
   }
 
@@ -264,7 +268,7 @@
     panelSeen = now;
     pending = { kind, before: button.left, balance: evBalance(panel), since: now };
     if (kind === 'ev') evPrice = button.price;
-    setStatus('Drawing... Untick Auto to stop.');
+    setStatus('Drawing... Untick the box to stop.');
     timer ||= setInterval(tick, TICK);
   }
 
@@ -293,7 +297,7 @@
         input.checked = armed[kind];
         input.setAttribute('aria-label', label.title);
         input.addEventListener('change', () => onToggle(kind, input.checked));
-        label.append(input, 'Auto');
+        label.append(input);
         group.append(label);
       }
       const { style } = input.parentElement;

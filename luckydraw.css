@@ -10,18 +10,12 @@
 
 .epalext-autodraw-toggle {
   position: absolute;
-  right: 0;
+  left: 0;
   z-index: 20;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 12px 0 4px;
-  color: #fff;
-  font-size: 11px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 52px;
   cursor: pointer;
-  user-select: none;
 }
 
 .epalext-autodraw-toggle[hidden] {
@@ -29,18 +23,89 @@
 }
 
 .epalext-autodraw-toggle input {
-  appearance: auto;
-  width: 14px;
-  height: 14px;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
   margin: 0;
-  accent-color: #7557ff;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.18);
   cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+}
+
+.epalext-autodraw-toggle:hover input {
+  border-color: #fff;
+  transform: scale(1.08);
+}
+
+.epalext-autodraw-toggle input:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.epalext-autodraw-toggle input:checked {
+  border-color: #fff;
+  background: #fff;
+}
+
+/* Tick mark */
+.epalext-autodraw-toggle input:checked::before {
+  content: '';
+  box-sizing: border-box;
+  width: 6px;
+  height: 11px;
+  margin-top: -3px;
+  border: solid #7255fa;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+/* Spinning ring while auto-draw is running */
+.epalext-autodraw-toggle[data-running]::after {
+  content: '';
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: epalext-spin 0.9s linear infinite;
+}
+
+.epalext-autodraw-toggle[data-running] input {
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+@keyframes epalext-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .epalext-autodraw-toggle[data-running]::after {
+    animation: none;
+  }
 }
 
 #epalext-autodraw-status {
+  box-sizing: border-box;
+  width: fit-content;
   max-width: 288px;
-  margin: 12px auto 0;
-  color: #e6e6ea;
+  margin: 14px auto 0;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c9c7d6;
   font-size: 12px;
   line-height: 18px;
   text-align: center;
