@@ -1,3 +1,9 @@
+# E-PAL Extras 1.0.1
+
+**Fixed:** when one person on mic had just left the lobby, gifting everyone on mic failed for all of them, with "The user you wish to gift has already left the room". Now only the person who left is skipped, and everyone else gets their gift.
+
+---
+
 # E-PAL Extras 1.0.0
 
 The first full release. Ignore people without them knowing, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
@@ -28,7 +34,7 @@ The first full release. Ignore people without them knowing, gift a whole lobby a
 
 ## Install or update
 
-Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. Pick `epal-extras-1.0.0-chrome.zip` or `epal-extras-1.0.0-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
+Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. Pick `epal-extras-1.0.1-chrome.zip` or `epal-extras-1.0.1-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
 
 Updating in Chrome? Replace the files in the same folder, reload the extension and refresh your E-PAL tabs. Don't remove the old one first, or you lose your ignore list and settings.
 

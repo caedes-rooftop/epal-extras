@@ -24,6 +24,7 @@
   const TRACKER_ID = 'epalext-giftall-tracker';
 
   const SUCCESS_TEXT = /gift success/i;
+  const LEFT_TEXT = /already left the room/i;
   const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
 
   let answer = 0; // status of Epal's last gift request
@@ -811,6 +812,9 @@
       if (count && Date.now() - quietSince > 500) break;
       await pageChange();
     }
+    // The answer can be known a moment after the message.
+    const answered = Date.now() + 1000;
+    while (!pace.answers.length && toasts.some((t) => !SUCCESS_TEXT.test(t)) && Date.now() < answered) await sleep(50);
     const finish = (status, reason = '') => chosen.forEach((e) => Object.assign(e, { status, reason }));
     const accepted = pace.answers.filter((status) => status === 200).length;
     const error = toasts.find((t) => !SUCCESS_TEXT.test(t));
@@ -822,6 +826,15 @@
       if (!toasts.length) pace.pending.push({ group: chosen });
     } else if (error && !accepted && TOO_FAST_TEXT.test(error)) {
       return 'too fast';
+    } else if (!accepted && (LEFT_TEXT.test(error)
+      || (pace.answers.length && pace.answers.every((status) => status >= 400 && status < 500)))) {
+      // One person who left is enough for Epal to turn down the gift for all of
+      // them. Nobody received it, so try again without whoever left.
+      finish('waiting');
+      const { people } = await fetchPeople(room);
+      const gone = people ? chosen.filter(({ person }) => person.id && !people.some((p) => p.id === person.id)) : [];
+      gone.forEach((e) => Object.assign(e, { status: 'missed', reason: 'Left the lobby' }));
+      if (gone.length) return 'without them';
     } else if (error) {
       finish('missed', `E-PAL says: "${error.slice(0, 120)}"${accepted ? ', check the chat' : ''}`);
     } else {
@@ -946,7 +959,8 @@
     let opened = false;
     let lastAt = 0;
     try {
-      const group = entries.filter((e) => e.mic);
+      let group = entries.filter((e) => e.mic);
+      let left = 0; // times someone turned out to have left
       for (let tries = 1; group.length; tries++) {
         onProgress(`Gifting ${group.length === 1 ? group[0].person.name : `${group.length} on mic`}`);
         let outcome;
@@ -954,6 +968,11 @@
           outcome = await giftMic(room, group, giftName, pace);
         } catch (error) {
           if (!(error instanceof StepFailed)) throw error; // nothing was sent yet
+        }
+        if (outcome === 'without them') {
+          group = group.filter((e) => e.status === 'waiting');
+          if (++left < MAX_MISSES) continue;
+          break; // one by one from here on
         }
         if (outcome !== 'too fast') break;
         result.slowed++;
