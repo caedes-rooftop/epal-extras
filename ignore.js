@@ -130,6 +130,10 @@
   function findRow(img) {
     const id = albumOf(img);
     const isRow = (node) => node.matches('li, a, button, [role="listitem"], [role="option"], [role="row"]');
+    // An item of a list with only them in it, such as a notification, can be tall.
+    const item = img.closest('li');
+    if (item?.textContent.trim() && !item.querySelector('textarea, [role="tablist"], main')
+      && [...item.querySelectorAll('img')].every((other) => (albumOf(other) ?? id) === id)) return item;
     let fallback = null;
     for (let node = img; node.parentElement && node !== document.body; node = node.parentElement) {
       const parent = node.parentElement;
