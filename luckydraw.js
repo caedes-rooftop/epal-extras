@@ -65,6 +65,7 @@
   let notReadySince = 0;
   let coveredSince = 0;
 
+  const isOn = () => globalThis.epalextFeatures.isOn('autoDraw');
   const getPanel = () => document.getElementById(PANEL_ID);
 
   function findButton(panel, kind) {
@@ -308,7 +309,7 @@
 
   // Runs before Epal handles the click.
   function onClick(e) {
-    if (selfClick) return;
+    if (selfClick || !isOn()) return;
     const panel = getPanel();
     const el = e.target.closest?.('button');
     if (!panel || !el || !panel.contains(el)) return;
@@ -346,7 +347,7 @@
   // checkbox inside a button does not get clicks reliably in every browser.
   function placeToggles() {
     const panel = getPanel();
-    if (!panel) return;
+    if (!panel || !isOn()) return;
     let group = null;
     for (const kind of ORDER) {
       const button = findButton(panel, kind);
@@ -392,5 +393,9 @@
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
   document.addEventListener('click', onClick, true);
   window.addEventListener('resize', placeToggles);
-  placeToggles();
+  globalThis.epalextFeatures.follow(() => {
+    if (isOn()) return placeToggles();
+    reset(); // also stops a run
+    document.querySelectorAll(`.${TOGGLE_CLASS}, #${STATUS_ID}`).forEach((node) => node.remove());
+  });
 })();

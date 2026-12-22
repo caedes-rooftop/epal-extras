@@ -67,6 +67,7 @@
 
   const visible = (el) => !!el && el.getClientRects().length > 0;
 
+  const isOn = () => globalThis.epalextFeatures.isOn('giftLobby');
   const inLobby = () => LOBBY_PATH.test(location.pathname);
 
   function checkStop(room) {
@@ -424,7 +425,7 @@
   let readySince = 0;
   async function prepare() {
     const room = location.pathname;
-    if (!inLobby() || preparedFor === room || busy || loading) return;
+    if (!isOn() || !inLobby() || preparedFor === room || busy || loading) return;
     if (getRoster()) learnSelf();
     if (self && knowsMembers(room)) {
       preparedFor = room;
@@ -1351,8 +1352,22 @@
     hideChat();
   }
 
+  let wasInLobby = false;
+  function followPage() {
+    if (!inLobby() || (!isOn() && !busy)) {
+      if (wasInLobby) leaveLobby();
+      wasInLobby = false;
+      return;
+    }
+    wasInLobby = true;
+    addBox();
+    settleChat();
+    raisePopups();
+    if (!selfRead) learnSelf();
+  }
+
   function addBox() {
-    if (busy) return;
+    if (busy || !isOn()) return;
     const dialog = getGiftDialog();
     if (!dialog || getBox(dialog)) return;
     // The lobby's own gift window has an "All" checkbox; the one in private
@@ -1405,7 +1420,7 @@
     stopRequested = false;
     const room = location.pathname;
     try {
-      if (!await confirmSend(gift, people)) return;
+      if (!await confirmSend(gift, people) || !isOn()) return;
       const entries = people.map((person) => ({ person, mic: onMic.has(person.key), status: 'waiting', reason: '' }));
       const tracker = openTracker(gift, entries);
       placeChat();
@@ -1418,6 +1433,7 @@
       busy = false;
       keepUntil = 0;
       settleChat();
+      followPage();
     }
   }
 
@@ -1445,22 +1461,11 @@
     placeChat();
   });
   setInterval(prepare, 500);
-  let wasInLobby = false;
-  new MutationObserver(() => {
-    if (!inLobby()) {
-      if (wasInLobby) leaveLobby();
-      wasInLobby = false;
-      return;
-    }
-    wasInLobby = true;
-    addBox();
-    settleChat();
-    raisePopups();
-    if (!selfRead) learnSelf();
-  }).observe(document.body, { childList: true, subtree: true });
-  if (inLobby()) {
-    wasInLobby = true;
-    addBox();
-    learnSelf();
-  }
+  new MutationObserver(followPage).observe(document.body, { childList: true, subtree: true });
+  globalThis.epalextFeatures.follow(() => {
+    if (!isOn() && (busy || loading)) stopRequested = true; // tidied up once it has stopped
+    if (!isOn()) keepUntil = 0;
+    if (!isOn() && !busy) settleChat();
+    followPage();
+  });
 })();

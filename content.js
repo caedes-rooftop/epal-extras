@@ -14,6 +14,7 @@
   // inside the message text. If Epal changes its markup, update this.
   const STICKER = 'span.inline-block > img.object-contain';
 
+  const features = globalThis.epalextFeatures;
   let current = null; // sticker being hovered
   let timer = 0;
   let preview = null;
@@ -103,7 +104,7 @@
   }
 
   document.addEventListener('click', (e) => {
-    const hit = stickerFrom(e);
+    const hit = features.isOn('zoomClick') && stickerFrom(e);
     if (!hit) return;
     e.preventDefault();
     e.stopPropagation();
@@ -112,11 +113,11 @@
 
   document.addEventListener('pointerover', (e) => {
     const hit = stickerFrom(e);
+    if (hit) hit.style.cursor = features.isOn('zoomClick') || features.isOn('zoomHover') ? 'zoom-in' : '';
     if (hit === current) return;
     hide();
-    if (!hit || e.pointerType === 'touch') return;
+    if (!hit || e.pointerType === 'touch' || !features.isOn('zoomHover')) return;
     current = hit;
-    hit.style.cursor = 'zoom-in';
     timer = setTimeout(show, HOVER_DELAY, hit);
   }, true);
 
@@ -124,4 +125,5 @@
   document.addEventListener('pointerdown', hide, true);
   document.addEventListener('scroll', hide, { capture: true, passive: true });
   window.addEventListener('blur', hide);
+  features.follow(hide);
 })();

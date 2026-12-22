@@ -13,12 +13,14 @@
   const SMALL_ROW = 160;
   const UNDO_TIME = 8000;
 
+  const features = globalThis.epalextFeatures;
   let ignored = []; // { id, name, avatar }; id is null for people without a picture
+  const active = () => (features.isOn('ignore') ? ignored : []); // whom to hide now
 
   const albumOf = (img) => img.getAttribute('src')?.match(ALBUM)?.[1] ?? null;
   const same = (a, b) => (a.id || b.id ? a.id === b.id : a.name === b.name);
   const isIgnored = (person) => ignored.some((p) => same(p, person));
-  globalThis.epalextIgnored = isIgnored; // for giftall.js
+  globalThis.epalextIgnored = (person) => active().some((p) => same(p, person)); // for giftall.js
 
   function el(tag, props = {}, ...children) {
     const node = Object.assign(document.createElement(tag), props);
@@ -61,7 +63,7 @@
   }
 
   function findInChat(panel, found) {
-    const names = new Map(ignored.filter((p) => p.name).map((p) => [p.name, p]));
+    const names = new Map(active().filter((p) => p.name).map((p) => [p.name, p]));
     const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       const value = text.data.trim().replace(/\s*[:\uFF1A]$/, '');
@@ -78,7 +80,7 @@
       const name = row.querySelector('p')?.textContent.trim();
       if (!name) continue;
       const id = [...row.querySelectorAll('img')].map(albumOf).find(Boolean) ?? null;
-      const person = ignored.find((p) => same(p, { id, name }));
+      const person = active().find((p) => same(p, { id, name }));
       if (!person) continue;
       found.add(row);
       if (person.name !== name) rename(person, name);
@@ -91,7 +93,7 @@
     }
   }
 
-  const findPictures = (root) => ignored.filter((p) => p.id)
+  const findPictures = (root) => active().filter((p) => p.id)
     .flatMap((p) => [...root.querySelectorAll(`img[src*="/album/${p.id}/"]`)]);
 
   // Epal's own rows: a wide button in the side bar and the message list, and a
@@ -161,7 +163,7 @@
   const getWallets = () => [...document.querySelectorAll('table.wallet-transaction-table')].map((table) => table.closest('section') ?? table);
 
   function coverNames(wallets) {
-    const names = new Set(ignored.map((p) => p.name).filter(Boolean));
+    const names = new Set(features.isOn('ignoreWallet') ? ignored.map((p) => p.name).filter(Boolean) : []);
     const found = new Set();
     for (const wallet of names.size ? wallets : []) {
       const walker = document.createTreeWalker(wallet, NodeFilter.SHOW_TEXT);
@@ -237,7 +239,7 @@
     coverNames(wallets);
     const found = new Set();
     const onMic = [];
-    if (ignored.length) {
+    if (active().length) {
       const inLobby = LOBBY_PATH.test(location.pathname);
       const panels = inLobby ? [...document.querySelectorAll(CHAT)] : [];
       for (const panel of panels) findInChat(panel, found);
@@ -254,7 +256,7 @@
         const onStage = inLobby && !dialog && !img.closest('[data-base-ui-portal]');
         const row = findKnownRow(img) ?? (onStage ? null : findRow(img));
         if (row) found.add(row);
-        else if (onStage) onMic.push(img);
+        else if (onStage && features.isOn('ignoreMic')) onMic.push(img);
       }
     }
     coverOnMic(onMic);
@@ -339,6 +341,11 @@
 
   // "Ignore" in the profile Epal opens when you click someone in a lobby.
   function addButton() {
+    if (!features.isOn('ignore')) {
+      stopPicking();
+      document.querySelectorAll('.epalext-ignore, #epalext-ignore-notice').forEach((node) => node.remove());
+      return;
+    }
     if (document.documentElement.hasAttribute('data-epalext-gifting')) return;
     for (const dialog of document.querySelectorAll('[role="dialog"]')) {
       if (!dialog.querySelector(PROFILE_GIFT) || dialog.querySelector(GIFT_WINDOW) || dialog.querySelector('.epalext-ignore')) continue;
@@ -358,13 +365,50 @@
     }
   }
 
-  // Everywhere else: Alt+click on someone's picture.
+  // "Ignore someone" in the window of the extension's button: the next picture
+  // clicked is the one. Cancel or Esc ends it.
+  let picking = null; // the message shown meanwhile
+  function stopPicking() {
+    picking?.remove();
+    picking = null;
+  }
+
+  function startPicking() {
+    stopPicking();
+    document.getElementById('epalext-ignore-notice')?.remove();
+    const cancel = el('button', { type: 'button', textContent: 'Cancel' });
+    cancel.addEventListener('click', stopPicking);
+    picking = el('div', { id: 'epalext-ignore-notice' }, el('span', { textContent: 'Click the picture of the person to ignore' }), cancel);
+    picking.setAttribute('role', 'status');
+    document.body.append(picking);
+  }
+
+  try {
+    chrome.runtime.onMessage.addListener((message, sender, answer) => {
+      if (message?.type !== 'pick' || !features.isOn('ignore')) return;
+      startPicking();
+      answer(true);
+    });
+  } catch {}
+
+  // Epal reacts to the press already, so that has to be kept from it as well.
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+    document.addEventListener(type, (e) => {
+      if (!picking || picking.contains(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+
+  // Everywhere: Alt+click on someone's picture does the same.
   document.addEventListener('click', (e) => {
-    if (!e.altKey || !(e.target instanceof Element) || e.target.closest('[id^="epalext"]')) return;
+    if (!(e.altKey || picking) || !features.isOn('ignore') || !(e.target instanceof Element) || e.target.closest('[id^="epalext"]')) return;
     const img = document.elementsFromPoint(e.clientX, e.clientY).find((node) => node.matches('img') && albumOf(node));
-    if (!img) return;
+    if (!img && !picking) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (!img) return; // missed: keep waiting for a picture
+    stopPicking();
     const person = { id: albumOf(img), name: '', avatar: img.src };
     if (isIgnored(person)) return;
     // The name is usually with the picture, or the first text next to it.
@@ -375,7 +419,11 @@
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    if (e.altKey && e.shiftKey && e.code === 'KeyI') showList();
+    if (picking && e.key === 'Escape') {
+      e.stopImmediatePropagation();
+      return stopPicking();
+    }
+    if (e.altKey && e.shiftKey && e.code === 'KeyI' && features.isOn('ignore')) showList();
   }, true);
 
   // --- Keeping up with the page ---
@@ -391,6 +439,8 @@
       update();
     });
   } catch {}
+
+  features.follow(update);
 
   // Runs before the page is drawn, so nothing of theirs is seen first.
   new MutationObserver(update).observe(document.documentElement, {

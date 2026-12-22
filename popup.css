@@ -1,0 +1,165 @@
+:root {
+  color-scheme: dark;
+}
+
+body {
+  box-sizing: border-box;
+  width: 360px;
+  margin: 0;
+  padding: 12px 16px;
+  background: #1b1926;
+  color: #e9e8f0;
+  font: 14px/20px system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+h1 {
+  margin: 0;
+  font-size: 16px;
+}
+
+h2 {
+  margin: 10px 0 2px;
+  color: #a9a6bb;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+#version,
+.about {
+  color: #a9a6bb;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+label.sub {
+  padding-left: 16px;
+}
+
+label:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.about {
+  display: block;
+}
+
+input {
+  position: relative;
+  flex: none;
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  cursor: inherit;
+  transition: background 0.15s;
+}
+
+input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+input:checked {
+  background: #7255fa;
+}
+
+input:checked::before {
+  transform: translateX(16px);
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid #b8a9ff;
+  outline-offset: 2px;
+}
+
+ul {
+  max-height: 144px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+li img {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#pick {
+  margin-top: 8px;
+}
+
+#pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#problem {
+  margin: 8px 0 0;
+  color: #ffb45c;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+#problem:empty {
+  display: none;
+}
+
+li.none {
+  color: #a9a6bb;
+  font-size: 12px;
+}
+
+button {
+  flex: none;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font: 600 12px/18px system-ui, sans-serif;
+  cursor: pointer;
+}
