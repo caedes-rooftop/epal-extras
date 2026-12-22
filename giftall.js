@@ -8,9 +8,12 @@
   const MAX_TRIES = 4; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
+  const MAX_FAILS = 3; // people in a row that could not be gifted before stopping
   const MAX_INTERRUPTIONS = 30; // the same, when a click of yours closed it
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
   const SCROLL_WAIT = 250; // for more people to load while scrolling
+
+  const TRACKER_ID = 'epalext-giftall-tracker';
 
   const SUCCESS_TEXT = /gift success/i;
   const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
@@ -18,6 +21,8 @@
   class Stop extends Error {}
   class StepFailed extends Stop {} // before sending, so trying again is safe
   class Interrupted extends StepFailed {}
+  class Rejected extends Error {} // Epal answered with an error message
+  class Unclear extends Stop {} // sent, but Epal never confirmed it
 
   let busy = false;
   let stopRequested = false;
@@ -40,8 +45,8 @@
       checkStop(room);
       const found = find();
       if (found) return found;
-      if (userClickAt && Date.now() - userClickAt > 300) throw new Interrupted('Stopped: it was interrupted too often.');
-      if (Date.now() > end) throw new StepFailed(`Stopped: ${what}.`);
+      if (userClickAt && Date.now() - userClickAt > 300) throw new Interrupted('Interrupted too often.');
+      if (Date.now() > end) throw new StepFailed(`${what}.`);
       await sleep(50);
     }
   }
@@ -89,7 +94,7 @@
       if (!getRoster() && tab) press(tab);
       if (getRoster()) showChat(); // stay in the chat, as far as you can see
     }
-    return waitFor(getRoster, room, 'the "Online" list in Room Details was not found');
+    return waitFor(getRoster, room, 'The "Online" list in Room Details was not found');
   }
 
   // --- Live Chat while Room Details stays open ---
@@ -106,7 +111,8 @@
     const side = list?.closest('[data-voice-room-right-panel]');
     if (!chat || !side) return false;
     const area = side.getBoundingClientRect();
-    const top = list.getBoundingClientRect().bottom + 12;
+    const tracker = document.getElementById(TRACKER_ID);
+    const top = Math.max(list.getBoundingClientRect().bottom, tracker?.getBoundingClientRect().bottom ?? 0) + 10;
     const values = { left: area.left, top, width: area.width, height: area.bottom - top };
     for (const [name, value] of Object.entries(values)) {
       document.documentElement.style.setProperty(`--epalext-chat-${name}`, `${value}px`);
@@ -313,14 +319,14 @@
     if (!row) return 'left';
     row.scrollIntoView({ block: 'nearest' });
     press(row);
-    const profile = await waitFor(() => getProfile(person), room, `the profile of ${person.name} did not open`);
+    const profile = await waitFor(() => getProfile(person), room, 'Their profile did not open');
     press(profile.querySelector('button[aria-label="Gift"]'));
     await waitFor(() => {
       const d = getGiftDialog();
       return d && isFor(d, person);
-    }, room, `the gift window for ${person.name} did not open`);
+    }, room, 'Their gift window did not open');
 
-    const tab = await waitFor(() => getGiftDialog()?.querySelector('[role="tab"][data-value="REWARD"]'), room, 'the Backpack tab was not found');
+    const tab = await waitFor(() => getGiftDialog()?.querySelector('[role="tab"][data-value="REWARD"]'), room, 'The Backpack tab was not found');
     if (tab.getAttribute('aria-selected') !== 'true') press(tab);
     const findCard = () => {
       const card = getGiftDialog() && getCards(getGiftDialog()).find((c) => c.getAttribute('aria-label') === giftName);
@@ -336,13 +342,13 @@
       return gift && gift.name === giftName && gift.owned >= 1 && getQuantity(d) === '1'
         && button && !button.disabled ? button : null;
     };
-    await waitFor(isReady, room, `the gift for ${person.name} could not be prepared`);
+    await waitFor(isReady, room, 'The gift could not be prepared');
     while (Date.now() < pace.nextAt) {
       checkStop(room);
       await sleep(50);
     }
     // Check everything again right before sending.
-    const button = await waitFor(isReady, room, `the gift for ${person.name} could not be prepared`);
+    const button = await waitFor(isReady, room, 'The gift could not be prepared');
 
     toasts = [];
     pace.gap = Date.now() - pace.sentAt;
@@ -356,9 +362,8 @@
     while (!toasts.length && Date.now() < end) await sleep(50);
     if (toasts.some((t) => SUCCESS_TEXT.test(t))) return 'sent';
     if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) return 'too fast';
-    throw new Stop(toasts.length
-      ? `Stopped at ${person.name}. Epal says: "${toasts[0].slice(0, 120)}".`
-      : `Stopped: Epal did not confirm the gift for ${person.name}. Check the chat before gifting them again.`);
+    if (toasts.length) throw new Rejected(`Epal says: "${toasts[0].slice(0, 120)}"`);
+    throw new Unclear('Stopped: Epal did not confirm the last gift.');
   }
 
   const isTextField = (node) => node instanceof HTMLElement
@@ -368,10 +373,12 @@
     if (!pressing) userClickAt = Date.now();
   }
 
-  async function giftAll(room, people, giftName, onProgress) {
+  // Fills in entry.status and entry.reason for everyone in `entries`.
+  async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
     const pace = { interval: 0, nextAt: 0, sentAt: 0, gap: 0 };
-    const result = { sent: 0, left: [], message: '', slowed: 0, seconds: 0 };
+    const result = { message: '', slowed: 0, seconds: 0 };
+    let fails = 0; // in a row
     const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
       for (const { addedNodes } of mutations) {
@@ -386,17 +393,19 @@
     document.addEventListener('pointerdown', onUserClick, true);
     document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
     try {
-      for (const [i, person] of people.entries()) {
+      for (const entry of entries) {
+        const { person } = entry;
+        entry.status = 'now';
         let misses = 0;
         let interruptions = 0;
         for (let tries = 1; ;) {
           while (!getRoster()) {
             checkStop(room);
-            onProgress(i, 'Waiting: go back to Room Details to continue.');
+            onProgress('Waiting: go back to Room Details to continue.');
             await sleep(100);
           }
           userClickAt = 0;
-          onProgress(i, `Gifting ${person.name} (${i + 1} of ${people.length})`);
+          onProgress(`Gifting ${person.name}`);
           const focused = document.activeElement;
           let outcome;
           try {
@@ -405,10 +414,19 @@
             // Often a click elsewhere on the page that closed the popup.
             if (error instanceof Interrupted ? ++interruptions < MAX_INTERRUPTIONS
               : error instanceof StepFailed && ++misses < MAX_MISSES) continue;
-            throw error;
+            entry.reason = error.message;
+            if (error instanceof Unclear) {
+              entry.status = 'missed';
+              entry.reason = 'Not confirmed by Epal, check the chat';
+            }
+            if (!(error instanceof StepFailed || error instanceof Rejected)) throw error;
+            outcome = 'failed';
           }
-          if (outcome === 'sent') result.sent++;
-          if (outcome === 'left') result.left.push(person.name);
+          if (outcome === 'sent') entry.status = 'sent';
+          if (outcome === 'left') entry.reason = 'Left the lobby';
+          if (outcome === 'left' || outcome === 'failed') entry.status = 'missed';
+          if (outcome === 'failed' && ++fails >= MAX_FAILS) throw new Stop(`Stopped: ${MAX_FAILS} people in a row could not be gifted.`);
+          if (outcome === 'sent') fails = 0;
           if (isTextField(focused) && focused !== document.activeElement) {
             focused.focus({ preventScroll: true });
           }
@@ -418,7 +436,7 @@
           pace.interval = Math.max(pace.interval, Math.min(pace.gap, 10000)) + INTERVAL_STEP;
           pace.nextAt = Date.now() + RETRY_DELAY * 2 ** (tries - 1);
           tries++;
-          onProgress(i, 'Epal says it is too frequent. Waiting a moment...');
+          onProgress('Epal says it is too frequent. Waiting a moment...');
         }
       }
       await closePopups(room);
@@ -430,6 +448,11 @@
       document.removeEventListener('pointerdown', onUserClick, true);
       userClickAt = 0;
       document.documentElement.removeAttribute('data-epalext-gifting');
+      for (const entry of entries) {
+        if (entry.status === 'sent' || entry.status === 'missed') continue;
+        entry.status = 'missed';
+        entry.reason = 'Not sent, the run stopped first';
+      }
       result.seconds = (Date.now() - startedAt) / 1000;
     }
     return result;
@@ -482,37 +505,84 @@
     });
   }
 
-  // A small box in the corner, so Epal's own popups stay usable by the script.
-  function openProgress(total) {
-    document.getElementById('epalext-giftall-progress')?.remove();
-    const text = el('p');
-    const bar = el('progress', { max: total, value: 0 });
+  // The tracker sits right under the side panel's tabs, on top of the room
+  // banner, so it covers neither the messages nor the text box.
+  function placeTracker() {
+    const box = document.getElementById(TRACKER_ID);
+    if (!box) return;
+    const side = getTabs().list?.closest('[data-voice-room-right-panel]');
+    box.toggleAttribute('data-docked', !!side);
+    if (!side) return; // the style sheet puts it in the corner
+    const area = side.getBoundingClientRect();
+    const top = getTabs().list.getBoundingClientRect().bottom + 10;
+    box.style.setProperty('--left', `${area.left + 12}px`);
+    box.style.setProperty('--top', `${top}px`);
+    box.style.setProperty('--width', `${area.width - 24}px`);
+    box.style.setProperty('--height', `${Math.max(area.bottom - top - 90, 160)}px`);
+  }
+
+  function openTracker(gift, entries) {
+    document.getElementById(TRACKER_ID)?.remove();
     const button = el('button', { type: 'button', textContent: 'Stop' });
-    const box = el('div', { id: 'epalext-giftall-progress' }, text, bar, button);
-    box.setAttribute('role', 'status');
+    const title = el('strong', { textContent: `Gifting ${gift.name}` });
+    const count = el('span', { className: 'count' });
+    const bar = el('progress', { max: entries.length, value: 0 });
+    const text = el('p');
+    text.setAttribute('role', 'status');
+    const received = el('span', { className: 'received' });
+    const missed = el('span', { className: 'missed' });
+    const box = el('div', { id: TRACKER_ID },
+      el('header', {}, el('img', { src: gift.icon, alt: '' }), title, count, button),
+      bar,
+      el('div', { className: 'line' }, text, received, missed));
     button.addEventListener('click', () => {
       if (!busy) return box.remove();
       stopRequested = true;
       button.disabled = true;
       text.textContent = 'Stopping...';
     });
+
+    const update = (message) => {
+      const sent = entries.filter((e) => e.status === 'sent').length;
+      const gone = entries.filter((e) => e.status === 'missed').length;
+      bar.value = sent + gone;
+      count.textContent = `${sent + gone} / ${entries.length}`;
+      received.textContent = `${sent} received`;
+      missed.textContent = gone ? `${gone} missed` : '';
+      if (!stopRequested || !busy) text.textContent = message;
+      placeTracker();
+      return sent;
+    };
+
+    const section = (name, className, list) => (list.length ? [
+      el('h4', { className, textContent: `${name} (${list.length})` }),
+      el('ul', {}, ...list.map(({ person, reason }) => el('li', {},
+        el('img', { src: person.avatar, alt: '' }),
+        el('span', { className: 'name', textContent: person.name }),
+        el('span', { className: 'reason', textContent: reason || '' })))),
+    ] : []);
+
     document.body.append(box);
+    update('Starting...');
     return {
-      update(done, message) {
-        bar.value = done;
-        if (!stopRequested) text.textContent = message;
-      },
+      update,
       finish(result) {
-        bar.value = result.sent + result.left.length;
+        const sent = update('');
+        title.textContent = `${gift.name}: results`;
         text.textContent = [
           result.message,
-          `${result.sent} of ${total} gifts sent.`,
-          result.sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / result.sent).toFixed(1)}s per gift.` : '',
+          `${sent} of ${entries.length} gifts sent.`,
+          sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
           result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}.` : '',
-          result.left.length ? `Skipped, no longer here: ${result.left.join(', ')}.` : '',
         ].filter(Boolean).join(' ');
+        // Missed people first: they are the ones that need attention.
+        box.append(el('div', { className: 'results' },
+          ...section('Missed', 'missed', entries.filter((e) => e.status === 'missed')),
+          ...section('Received', 'received', entries.filter((e) => e.status === 'sent'))));
+        box.setAttribute('data-finished', '');
         button.disabled = false;
         button.textContent = 'Close';
+        placeTracker();
       },
     };
   }
@@ -632,10 +702,12 @@
     const room = location.pathname;
     try {
       if (!await confirmSend(gift, people)) return;
-      const progress = openProgress(people.length);
-      const result = await giftAll(room, people, gift.name, progress.update);
+      const entries = people.map((person) => ({ person, status: 'waiting', reason: '' }));
+      const tracker = openTracker(gift, entries);
+      placeChat();
+      const result = await giftAll(room, entries, gift.name, tracker.update);
       busy = false;
-      progress.finish(result);
+      tracker.finish(result);
     } catch (error) {
       showMessage(error.message);
     } finally {
@@ -654,7 +726,10 @@
   for (const type of ['pointerdown', 'mousedown', 'click']) {
     document.addEventListener(type, onTabEvent, true);
   }
-  window.addEventListener('resize', placeChat);
+  window.addEventListener('resize', () => {
+    placeTracker();
+    placeChat();
+  });
   new MutationObserver(() => {
     addBox();
     settleChat();
