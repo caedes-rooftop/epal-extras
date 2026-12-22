@@ -297,7 +297,7 @@
         input.checked = armed[kind];
         input.setAttribute('aria-label', label.title);
         input.addEventListener('change', () => onToggle(kind, input.checked));
-        label.append(input);
+        label.append(input, 'Auto');
         group.append(label);
       }
       const { style } = input.parentElement;
