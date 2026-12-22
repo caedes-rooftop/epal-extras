@@ -1,0 +1,44 @@
+/* Hide the draw that costs Buff (the "1.00 to Draw" button). */
+#pet-lucky-draw-description button:has(img[src*="lottery_buff"]) {
+  display: none !important;
+}
+
+#epalext-autodraw {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 288px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6e6ea;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+#epalext-autodraw label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+#epalext-autodraw input {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #7557ff;
+  cursor: pointer;
+}
+
+#epalext-autodraw p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+#epalext-autodraw p:empty {
+  display: none;
+}

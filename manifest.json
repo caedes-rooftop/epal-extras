@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Epal Extras",
+  "version": "0.3.2",
+  "description": "Sticker zoom in lobby chat and auto-draw for Lucky Draw on Epal. Unofficial, not affiliated with Epal.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.epal.gg/*"
+      ],
+      "js": [
+        "content.js",
+        "luckydraw.js"
+      ],
+      "css": [
+        "content.css",
+        "luckydraw.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "epal-sticker-zoom@epalext.local",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  }
+}
