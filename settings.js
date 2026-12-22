@@ -10,6 +10,7 @@
     { id: 'giftLobby', group: 'Gifts', name: 'All in lobby', about: 'Gift a whole lobby from your Backpack' },
     { id: 'ignore', group: 'Ignoring people', name: 'Hide ignored people', about: 'Messages, posts and lists, only for you' },
     { id: 'ignoreMic', needs: 'ignore', group: 'Ignoring people', name: 'Cover them on mic', about: 'Blacks out their picture and name' },
+    { id: 'ignoreVoice', needs: 'ignore', group: 'Ignoring people', name: 'Mute them on mic', about: 'Only for you; everyone else hears them' },
     { id: 'ignoreWallet', needs: 'ignore', group: 'Ignoring people', name: 'Cover their name in the wallet', about: 'Transactions stay, with a Show button' },
   ];
 

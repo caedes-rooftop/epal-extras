@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Epal Extras",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "description": "Sticker zoom, Lucky Draw auto-draw, gifting everyone in an Epal lobby and ignoring people. Unofficial, not affiliated with Epal.",
   "permissions": [
     "storage"
@@ -29,6 +29,16 @@
         "giftall.css"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.epal.gg/*"
+      ],
+      "js": [
+        "voice.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
     }
   ],
   "browser_specific_settings": {

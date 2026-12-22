@@ -128,8 +128,15 @@ li span {
   white-space: nowrap;
 }
 
-#pick {
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 8px;
+}
+
+.row h2 {
+  margin: 0;
 }
 
 #pick:disabled {

@@ -224,7 +224,7 @@
   }
 
   // --- On mic ---
-  // Their place stays, as they can be heard, but picture and name are covered.
+  // Their place on stage stays, but picture and name are covered.
 
   const COVERED_PICTURE = 'data-epalext-covered-picture';
   const COVERED_ON_MIC = 'data-epalext-covered-on-mic';
@@ -316,8 +316,18 @@
     save();
   }
 
+  // Their voice is switched off by voice.js, which can reach it.
+  let sentVoices = '[]';
+  function muteVoices() {
+    const ids = JSON.stringify(features.isOn('ignoreVoice') ? active().map((p) => p.id).filter(Boolean) : []);
+    if (ids === sentVoices) return;
+    sentVoices = ids;
+    document.dispatchEvent(new CustomEvent('epalext-voice', { detail: ids }));
+  }
+
   function update() {
     hideAll();
+    muteVoices();
     addButton();
   }
 
