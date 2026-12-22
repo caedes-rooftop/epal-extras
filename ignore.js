@@ -1,0 +1,276 @@
+// Ignoring people: everything of theirs is hidden on this computer only.
+// Nothing is sent to Epal, so they cannot notice.
+(() => {
+  'use strict';
+
+  const ALBUM = /\/album\/(\d+)\//; // the user id in an avatar's address
+  const LOBBY_PATH = /\/chill\/chatroom\//;
+  const HIDDEN = 'data-epalext-ignored';
+  const CHAT = '[data-voice-room-right-panel], [data-voice-room-chat-panel]';
+  const GIFT_WINDOW = '[data-im-gift-scroll]';
+  const PROFILE_GIFT = 'button[aria-label="Gift"]';
+  const MAX_ROW = 320; // px; anything taller is more than one row of a list
+  const UNDO_TIME = 8000;
+
+  let ignored = []; // { id, name, avatar }; id is null for people without a picture
+
+  const albumOf = (img) => img.getAttribute('src')?.match(ALBUM)?.[1] ?? null;
+  const same = (a, b) => (a.id || b.id ? a.id === b.id : a.name === b.name);
+  const isIgnored = (person) => ignored.some((p) => same(p, person));
+  globalThis.epalextIgnored = isIgnored; // for giftall.js
+
+  function el(tag, props = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+
+  // --- Finding what to hide ---
+
+  // The element that holds the lines of a chat: the part that scrolls, or what
+  // is in it when that is a single wrapper.
+  const scrollers = new WeakMap();
+  function getLines(node, panel) {
+    let scroller = scrollers.get(node);
+    if (!scroller?.contains(node)) {
+      scroller = node;
+      while (scroller !== panel && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      if (scroller === panel && !/auto|scroll/.test(getComputedStyle(panel).overflowY)) return null;
+      scrollers.set(node, scroller);
+    }
+    let list = scroller;
+    while (list.childElementCount === 1 && list.firstElementChild !== node && list.firstElementChild.contains(node)) list = list.firstElementChild;
+    return list;
+  }
+
+  function getLine(node, panel) {
+    const list = getLines(node, panel);
+    if (!list) return null;
+    let line = node;
+    while (line && line.parentElement !== list) line = line.parentElement;
+    return line;
+  }
+
+  // A line is about whoever it names first: "[34] caede has entered the room".
+  function startsWith(line, text) {
+    const range = document.createRange();
+    range.setStart(line, 0);
+    range.setEnd(text, 0);
+    return !/\p{L}/u.test(range.toString());
+  }
+
+  function findInChat(panel, found) {
+    const names = new Map(ignored.filter((p) => p.name).map((p) => [p.name, p]));
+    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const value = text.data.trim().replace(/\s*[:\uFF1A]$/, '');
+      const person = names.get(value);
+      if (!person || text.parentElement.closest('button[aria-haspopup="dialog"]')?.querySelector('p')) continue; // the member list
+      const line = getLine(text.parentElement, panel);
+      if (!line || !startsWith(line, text)) continue;
+      // Someone else with the same name, when there is a picture to tell.
+      const others = [...line.querySelectorAll('img')].map(albumOf).filter(Boolean);
+      if (person.id && others.length && !others.includes(person.id)) continue;
+      found.add(line);
+    }
+    for (const row of panel.querySelectorAll('button[aria-haspopup="dialog"]')) {
+      const name = row.querySelector('p')?.textContent.trim();
+      if (!name) continue;
+      const id = [...row.querySelectorAll('img')].map(albumOf).find(Boolean) ?? null;
+      const person = ignored.find((p) => same(p, { id, name }));
+      if (!person) continue;
+      found.add(row);
+      if (person.name !== name) rename(person, name);
+    }
+    for (const img of findPictures(panel)) {
+      const line = getLine(img, panel);
+      const first = line && [...line.querySelectorAll('img')].map(albumOf).find(Boolean);
+      // Not a whole list that happens to be in there.
+      if (first === albumOf(img) && new Set([...line.querySelectorAll('img')].map(albumOf).filter(Boolean)).size === 1) found.add(line);
+    }
+  }
+
+  const findPictures = (root) => ignored.filter((p) => p.id)
+    .flatMap((p) => [...root.querySelectorAll(`img[src*="/album/${p.id}/"]`)]);
+
+  // Their row in any other list: messages, following, followers. Epal's markup
+  // there is not known, so it goes by what is around: the largest element with
+  // only them in it, next to others like it. When unsure, nothing is hidden.
+  function findRow(img) {
+    const id = albumOf(img);
+    const isRow = (node) => node.matches('li, a, button, [role="listitem"], [role="option"], [role="row"]');
+    let fallback = null;
+    for (let node = img; node.parentElement && node !== document.body; node = node.parentElement) {
+      const parent = node.parentElement;
+      if (node.matches('main, header, nav, form, [role="dialog"], [role="main"]')
+        || node.querySelector('textarea, [role="tablist"], main') || node.getBoundingClientRect().height > MAX_ROW) break;
+      const isLike = (other) => other !== node && other.tagName === node.tagName && other.className === node.className
+        && other.querySelector('img') && other.textContent.trim();
+      if (node.textContent.trim() && [...parent.children].some(isLike)) return node;
+      if (isRow(node) && node.textContent.trim()) fallback = node;
+      if ([...parent.querySelectorAll('img')].some((other) => (albumOf(other) ?? id) !== id)) {
+        return isRow(node) && node.textContent.trim() ? node : fallback;
+      }
+    }
+    return fallback;
+  }
+
+  function hideAll() {
+    const found = new Set();
+    if (ignored.length) {
+      const inLobby = LOBBY_PATH.test(location.pathname);
+      const panels = inLobby ? [...document.querySelectorAll(CHAT)] : [];
+      for (const panel of panels) findInChat(panel, found);
+      for (const toast of document.querySelectorAll('[data-sonner-toast]')) {
+        if (findPictures(toast).length) found.add(toast);
+      }
+      for (const img of findPictures(document)) {
+        if (img.closest('[data-sonner-toast], [id^="epalext"]') || panels.some((p) => p.contains(img))) continue;
+        const dialog = img.closest('[role="dialog"]');
+        // Gift windows stay complete, so nobody is gifted unseen; an open
+        // profile was opened on purpose; people on mic can be heard anyway.
+        if (dialog ? dialog.querySelector(`${GIFT_WINDOW}, ${PROFILE_GIFT}`) : inLobby && !img.closest('[data-base-ui-portal]')) continue;
+        const row = findRow(img);
+        if (row) found.add(row);
+      }
+    }
+    // Lists reuse their rows for other people, so this is done over each time.
+    for (const node of document.querySelectorAll(`[${HIDDEN}]`)) if (!found.has(node)) node.removeAttribute(HIDDEN);
+    for (const node of found) if (!node.hasAttribute(HIDDEN)) node.setAttribute(HIDDEN, '');
+  }
+
+  // --- The list of people ---
+
+  function save() {
+    try {
+      chrome.storage.local.set({ ignored });
+    } catch {} // the extension was updated; this tab still works until reloaded
+    update();
+  }
+
+  function rename(person, name) {
+    person.name = name; // chat lines go by name, so keep it current
+    queueMicrotask(save);
+  }
+
+  function ignore(person) {
+    if (!isIgnored(person)) ignored = [...ignored, person];
+    save();
+    showNotice(person);
+  }
+
+  function restore(person) {
+    ignored = ignored.filter((p) => !same(p, person));
+    save();
+  }
+
+  function update() {
+    hideAll();
+    addButton();
+  }
+
+  // --- Our own buttons and windows ---
+
+  function showNotice(person) {
+    document.getElementById('epalext-ignore-notice')?.remove();
+    const undo = el('button', { type: 'button', textContent: 'Undo' });
+    const list = el('button', { type: 'button', textContent: 'Ignored people' });
+    const notice = el('div', { id: 'epalext-ignore-notice' }, el('span', { textContent: `${person.name || 'This person'} is ignored` }), undo, list);
+    notice.setAttribute('role', 'status');
+    undo.addEventListener('click', () => {
+      restore(person);
+      notice.remove();
+    });
+    list.addEventListener('click', () => {
+      notice.remove();
+      showList();
+    });
+    document.body.append(notice);
+    setTimeout(() => notice.remove(), UNDO_TIME);
+  }
+
+  function showList() {
+    document.getElementById('epalext-ignore-list')?.remove();
+    const close = el('button', { type: 'button', className: 'close', textContent: 'Close' });
+    const rows = el('ul');
+    const fill = () => rows.replaceChildren(...(ignored.length ? ignored.map((person) => {
+      const button = el('button', { type: 'button', textContent: 'Stop ignoring' });
+      button.addEventListener('click', () => {
+        restore(person);
+        fill();
+      });
+      return el('li', {}, person.avatar ? el('img', { src: person.avatar, alt: '' }) : '', el('span', { textContent: person.name || `Person ${person.id}` }), button);
+    }) : [el('li', { textContent: 'You are not ignoring anyone.' })]));
+    fill();
+    const dialog = el('dialog', { id: 'epalext-ignore-list' },
+      el('h3', { textContent: 'Ignored people' }),
+      el('p', { textContent: 'Hidden for you, on this computer only. They cannot see that you ignore them.' }),
+      rows, close);
+    close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => dialog.remove());
+    // Keep typing and clicks in here away from Epal's shortcuts and popups.
+    for (const type of ['keydown', 'pointerdown', 'mousedown', 'click']) dialog.addEventListener(type, (e) => e.stopPropagation());
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  // "Ignore" in the profile Epal opens when you click someone in a lobby.
+  function addButton() {
+    if (document.documentElement.hasAttribute('data-epalext-gifting')) return;
+    for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+      if (!dialog.querySelector(PROFILE_GIFT) || dialog.querySelector(GIFT_WINDOW) || dialog.querySelector('.epalext-ignore')) continue;
+      const button = el('button', { type: 'button', textContent: 'Ignore' });
+      const list = el('button', { type: 'button', textContent: 'Ignored people' });
+      button.title = 'Hide everything of theirs, only for you';
+      button.addEventListener('click', () => {
+        // Read now: the profile may still have been loading before.
+        const img = [...dialog.querySelectorAll('img')].find(albumOf);
+        const name = dialog.querySelector('[title]:not(.epalext-ignore *)')?.title.trim() ?? '';
+        if (!img && !name) return;
+        dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+        ignore({ id: img ? albumOf(img) : null, name, avatar: img?.src ?? '' });
+      });
+      list.addEventListener('click', showList);
+      dialog.append(el('div', { className: 'epalext-ignore' }, button, list));
+    }
+  }
+
+  // Everywhere else: Alt+click on someone's picture.
+  document.addEventListener('click', (e) => {
+    if (!e.altKey || !(e.target instanceof Element) || e.target.closest('[id^="epalext"]')) return;
+    const img = document.elementsFromPoint(e.clientX, e.clientY).find((node) => node.matches('img') && albumOf(node));
+    if (!img) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const person = { id: albumOf(img), name: '', avatar: img.src };
+    if (isIgnored(person)) return;
+    // The name is usually with the picture, or the first text next to it.
+    const row = findRow(img);
+    const walker = row && document.createTreeWalker(row, NodeFilter.SHOW_TEXT, (text) => (/\p{L}/u.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+    person.name = img.alt.trim() && !/avatar|photo|image|profile/i.test(img.alt) ? img.alt.trim() : walker?.nextNode()?.data.trim().slice(0, 60) ?? '';
+    ignore(person);
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.altKey && e.shiftKey && e.code === 'KeyI') showList();
+  }, true);
+
+  // --- Keeping up with the page ---
+
+  try {
+    chrome.storage.local.get('ignored', (saved) => {
+      ignored = saved?.ignored ?? [];
+      update();
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local' || !changes.ignored) return;
+      ignored = changes.ignored.newValue ?? []; // from another tab
+      update();
+    });
+  } catch {}
+
+  // Runs before the page is drawn, so nothing of theirs is seen first.
+  new MutationObserver(update).observe(document.documentElement, {
+    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['src'],
+  });
+})();

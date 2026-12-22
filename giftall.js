@@ -1278,7 +1278,7 @@
       const listed = getListed(dialog);
       const keys = new Set(listed.map((b) => readListed(b).key));
       let free = MAX_PEOPLE - listed.filter(isTicked).length;
-      const avatars = people.filter((p) => !keys.has(p.key)).map((person) => {
+      const avatars = people.filter((p) => !keys.has(p.key) && !globalThis.epalextIgnored?.(p)).map((person) => {
         const avatar = makeAvatar(box, person);
         avatar.setAttribute('aria-checked', String(free-- > 0));
         return avatar;
