@@ -3,9 +3,9 @@
 
   const LOBBY_PATH = /\/chill\/chatroom\//;
   const MAX_PEOPLE = 100; // per send, one gift each
-  const INTERVAL_STEP = 500; // ms added between gifts each time Epal says it is too frequent
-  const RETRY_DELAY = 4000; // wait after "too frequent"; doubles each time in a row
-  const MAX_TRIES = 4; // attempts per person when it is too frequent
+  const INTERVAL_STEP = 250; // ms added between gifts each time Epal says it is too frequent
+  const RETRY_DELAY = 1000; // wait after "too frequent"; doubles each time in a row
+  const MAX_TRIES = 6; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
   const MAX_FAILS = 3; // people in a row that could not be gifted before stopping
@@ -374,8 +374,8 @@
     const button = await waitFor(isReady, room, 'The gift could not be prepared');
 
     toasts = [];
-    pace.gap = Date.now() - pace.sentAt;
     pace.sentAt = Date.now();
+    pace.gap = pace.acceptedAt ? pace.sentAt - pace.acceptedAt : 0;
     pace.nextAt = pace.sentAt + pace.interval;
     sending = true;
     button.click();
@@ -385,6 +385,7 @@
     while (!toasts.length && Date.now() < end) await pageChange();
     if (toasts.some((t) => SUCCESS_TEXT.test(t))) {
       const steps = [profileAt - startAt, readyAt - profileAt, Date.now() - pace.sentAt];
+      pace.acceptedAt = pace.sentAt;
       steps.forEach((ms, k) => { pace.steps[k] += ms; });
       return 'sent';
     }
@@ -403,7 +404,7 @@
   // Fills in entry.status and entry.reason for everyone in `entries`.
   async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
-    const pace = { interval: 0, nextAt: 0, sentAt: 0, gap: 0, steps: [0, 0, 0] };
+    const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0] };
     const result = { message: '', slowed: 0, seconds: 0, steps: pace.steps };
     let fails = 0; // in a row
     const startedAt = Date.now();
@@ -480,6 +481,7 @@
         entry.status = 'missed';
         entry.reason = 'Not sent, the run stopped first';
       }
+      result.interval = pace.interval / 1000;
       result.seconds = (Date.now() - startedAt) / 1000;
     }
     return result;
@@ -603,7 +605,7 @@
           sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
           // Shows which step is worth speeding up.
           sent > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
-          result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}.` : '',
+          result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}, now ${result.interval.toFixed(1)}s between gifts.` : '',
         ].filter(Boolean).join(' ');
         // Missed people first: they are the ones that need attention.
         box.append(el('div', { className: 'results' },
