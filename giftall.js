@@ -9,7 +9,7 @@
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
   const PRELOAD_GROUP = 10;
-  const PRELOAD_MIN = 5; // people; not worth it for fewer
+  const PRELOAD_MIN = 3; // people; not worth it for fewer
   const MAX_FLYING = 3; // gifts sent but not answered yet
   const REFUSED_WAIT = 2000;
   const CONFIRM_TIMEOUT = 5000;
@@ -351,7 +351,11 @@
       // Start counting again after any progress, so each batch gets the full wait.
       idle = fresh || !atBottom ? 0 : idle + 1;
       if (!atBottom) scroller.scrollTop += Math.max(scroller.clientHeight * 0.8, 40);
-      await sleep(SCROLL_WAIT);
+      // Go on as soon as someone new is listed.
+      const end = Date.now() + SCROLL_WAIT;
+      while (Date.now() < end && !getRows(scroller).some((r) => !seen.has(readPerson(r).key))) {
+        await pageChange(end - Date.now());
+      }
     }
     return null;
   }
@@ -586,7 +590,7 @@
       if (i > 0 || !first) continue;
       const row = await findRow(room, first);
       if (row) press(row);
-      const quick = Date.now() + 250;
+      const quick = Date.now() + 600; // some time to draw it
       while (!getProfile(first) && Date.now() < quick) await pageChange();
       const remembered = !!getProfile(first);
       await closePopups(room);
