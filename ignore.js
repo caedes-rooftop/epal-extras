@@ -95,9 +95,9 @@
     .flatMap((p) => [...root.querySelectorAll(`img[src*="/album/${p.id}/"]`)]);
 
   // Epal's own rows: a wide button in the side bar and the message list, and a
-  // block with a line under it in following and followers.
+  // block with a line under it in following and followers. Carousels have slides.
   const ROW_BUTTON = 'button.w-full.text-left';
-  const ROW_BLOCK = '.border-b.border-outline-normal';
+  const ROW_BLOCK = '.swiper-slide, .border-b.border-outline-normal';
   // Cards that recommend people are articles, some of them inside a link.
   function findCard(img) {
     const article = img.closest('article');
