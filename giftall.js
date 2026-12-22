@@ -150,6 +150,8 @@
 
   let chat = null; // { panel, parents } while the copy is shown
   let loading = false; // true while the list of people is being read
+  let lastButton = null; // what you clicked last
+  let opener = null; // the button that opened the gift window
   let addWhenOpened = ''; // the lobby to add once the gift window is open again
   let keepUntil = 0; // keep Room Details open until the gift window is reopened
 
@@ -743,11 +745,88 @@
   }
 
   // Fills in entry.status and entry.reason for everyone in `entries`.
+  // People on mic are gifted the way Epal does it: all of them ticked in its
+  // own gift window, and one press on its Gift button. Whoever cannot be
+  // reached like that stays 'waiting' and is gifted one by one.
+  async function giftMic(room, group, giftName, pace) {
+    let dialog = getGiftDialog();
+    if (!dialog) {
+      if (!opener?.isConnected) return;
+      press(opener);
+      dialog = await waitFor(getGiftDialog, room, 'The gift window did not open');
+    }
+    const keyOf = (button) => readListed(button).key;
+    await waitFor(() => getGiftDialog() && getListed(getGiftDialog()).length, room, 'The gift window is empty');
+    const here = new Set(getListed(getGiftDialog()).map(keyOf));
+    const chosen = group.filter((e) => here.has(e.person.key)); // still on mic
+    if (!chosen.length) return;
+    const wanted = new Set(chosen.map((e) => e.person.key));
+    for (const button of getListed(getGiftDialog())) {
+      if (isTicked(button) !== wanted.has(keyOf(button))) press(button);
+    }
+    const tab = getGiftDialog().querySelector('[role="tab"][data-value="REWARD"]');
+    if (tab && tab.getAttribute('aria-selected') !== 'true') press(tab);
+    const card = await waitFor(() => {
+      const found = getGiftDialog() && getCards(getGiftDialog()).find((c) => c.getAttribute('aria-label') === giftName);
+      return found && readCard(found).owned !== null ? found : null;
+    }, room, `"${giftName}" is not in your Backpack any more`);
+    if (!isSelected(card)) press(card);
+    const button = await waitFor(() => {
+      const d = getGiftDialog();
+      const gift = d && getSelectedGift(d);
+      const ticked = d ? getListed(d).filter(isTicked).map(keyOf) : [];
+      const send = d && getSendButton(d);
+      const backpack = d?.querySelector('[role="tab"][data-value="REWARD"]')?.getAttribute('aria-selected') === 'true';
+      return backpack && gift && gift.name === giftName && gift.owned >= chosen.length && getQuantity(d) === '1'
+        && ticked.length === wanted.size && ticked.every((key) => wanted.has(key))
+        && send && !send.disabled && !send.classList.contains('pointer-events-none') ? send : null;
+    }, room, 'The gift could not be prepared');
+
+    toasts = [];
+    answer = 0;
+    pace.answers = [];
+    clickedAt = performance.now();
+    pace.sentAt = Date.now();
+    pace.lastAt = pace.sentAt;
+    chosen.forEach((e) => { e.status = 'now'; });
+    sending = true;
+    button.click();
+    sending = false;
+
+    // Epal may use one request for everyone or one each: wait until it is quiet.
+    let count = 0;
+    let quietSince = Date.now();
+    while (!toasts.length && Date.now() - pace.sentAt < RESULT_TIMEOUT) {
+      if (pace.answers.length !== count) {
+        count = pace.answers.length;
+        quietSince = Date.now();
+      }
+      if (count && Date.now() - quietSince > 500) break;
+      await pageChange();
+    }
+    const finish = (status, reason = '') => chosen.forEach((e) => Object.assign(e, { status, reason }));
+    const accepted = pace.answers.filter((status) => status === 200).length;
+    const error = toasts.find((t) => !SUCCESS_TEXT.test(t));
+    if (!error && (toasts.length || (accepted && accepted === pace.answers.length))) {
+      finish('sent');
+      pace.mic = chosen.length;
+      pace.acceptedAt = pace.sentAt;
+      if (accepted) pace.skip ??= true;
+      if (!toasts.length) pace.pending.push({ group: chosen });
+    } else if (error && !accepted && TOO_FAST_TEXT.test(error)) {
+      return 'too fast';
+    } else if (error) {
+      finish('missed', `Epal says: "${error.slice(0, 120)}"${accepted ? ', check the chat' : ''}`);
+    } else {
+      finish('missed', 'Not confirmed by Epal, check the chat');
+    }
+  }
+
   async function giftAll(room, entries, giftName, onProgress) {
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
     const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0], opened: null, overlap: true, early: true, pending: [],
       // null until the first gift shows that Epal's answers can be seen.
-      skip: null, loading: null, flights: [], lastAt: 0, slowedAt: 0 };
+      answers: [], mic: 0, skip: null, loading: null, flights: [], lastAt: 0, slowedAt: 0 };
     const queue = [...entries];
     const flying = () => pace.flights.filter((f) => !f.done);
     const miss = (entry, reason) => {
@@ -819,6 +898,12 @@
       }
       pace.skip = false;
       pace.early = false; // wait for the message from here on
+      if (entry.group) {
+        // Never sent again: some of them may have received it.
+        entry.group.forEach((e) => miss(e, `Epal says: "${text.slice(0, 120)}", check the chat`));
+        fails = 1;
+        return;
+      }
       if (TOO_FAST_TEXT.test(text)) {
         entry.status = 'waiting';
         return tooFast(entry, Date.now(), 1000);
@@ -842,6 +927,7 @@
         const url = entry.name.split('?')[0];
         if (/\/viewer-state$/.test(url)) profileAnswers++;
         if (!/\/gift-sends$/.test(url)) continue;
+        if (entry.startTime >= clickedAt) pace.answers.push(entry.responseStatus);
         const flight = pace.flights.findLast((f) => f.at <= entry.startTime);
         if (flight && !flight.status) land(flight, entry.responseStatus || -1);
         else if (entry.startTime >= clickedAt) answer = entry.responseStatus;
@@ -853,6 +939,28 @@
     let opened = false;
     let lastAt = 0;
     try {
+      const group = entries.filter((e) => e.mic);
+      for (let tries = 1; group.length; tries++) {
+        onProgress(`Gifting ${group.length === 1 ? group[0].person.name : `${group.length} on mic`}`);
+        let outcome;
+        try {
+          outcome = await giftMic(room, group, giftName, pace);
+        } catch (error) {
+          if (!(error instanceof StepFailed)) throw error; // nothing was sent yet
+        }
+        if (outcome !== 'too fast') break;
+        result.slowed++;
+        if (tries >= MAX_TRIES) throw new Stop('Stopped: Epal keeps saying it is too frequent. Try again later.');
+        onProgress('Epal says it is too frequent. Waiting a moment...');
+        const until = Date.now() + RETRY_DELAY * 2 ** (tries - 1);
+        while (Date.now() < until) {
+          checkStop(room);
+          await sleep(50);
+        }
+      }
+      userClickAt = 0;
+      group.forEach((e) => { if (e.status === 'now') e.status = 'waiting'; });
+      queue.splice(0, queue.length, ...entries.filter((e) => e.status === 'waiting'));
       for (;;) {
         await landed();
         if (fails >= MAX_FAILS) throw new Stop(`Stopped: ${MAX_FAILS} people in a row could not be gifted.`);
@@ -892,7 +1000,7 @@
             opened = true;
             onProgress('Loading the profiles...');
             try {
-              result.preload = await preload(room, entries.map((e) => e.person));
+              result.preload = await preload(room, [entry, ...queue].map((e) => e.person));
             } catch (error) {
               if (!(error instanceof StepFailed)) throw error;
             }
@@ -966,6 +1074,7 @@
         entry.status = 'missed';
         entry.reason = 'Not sent, the run stopped first';
       }
+      result.mic = pace.mic;
       result.interval = pace.interval / 1000;
       result.seconds = ((lastAt || Date.now()) - startedAt) / 1000;
     }
@@ -1082,7 +1191,7 @@
       update,
       finish(result) {
         const sent = update('');
-        const average = (k) => (result.steps[k] / 1000 / sent).toFixed(1);
+        const average = (k) => (result.steps[k] / 1000 / Math.max(1, sent - result.mic)).toFixed(1);
         title.textContent = `${gift.name}: results`;
         text.textContent = [
           result.message,
@@ -1091,7 +1200,8 @@
           result.preload || '',
           result.quiet ? `${result.quiet} accepted by Epal's server without a message on the page.` : '',
           // Shows which step is worth speeding up.
-          sent > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
+          result.mic > 1 ? `${result.mic} on mic in one go, with Epal's own button.` : '',
+          sent - result.mic > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
           result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}, now ${result.interval.toFixed(1)}s between gifts.` : '',
         ].filter(Boolean).join(' ');
         // Missed people first: they are the ones that need attention.
@@ -1242,6 +1352,7 @@
     all.addEventListener('click', () => toggleLobby(dialog, box));
     updateBox(box);
     (listed.closest('.min-h-12') || listed).after(box);
+    opener = lastButton && Date.now() - lastButton.at < 5000 ? lastButton.button : null;
     dialog.setAttribute('data-epalext-large', '');
     keepOnScreen(dialog);
     if (addWhenOpened === location.pathname && Date.now() < keepUntil) toggleLobby(dialog, box);
@@ -1271,12 +1382,14 @@
     if (people.length > MAX_PEOPLE) return showMessage(`The limit is ${MAX_PEOPLE} people at once. You picked ${people.length}.`);
     if (people.length > gift.owned) return showMessage(`You only have ${gift.owned} of ${gift.name}, but picked ${people.length} people.`);
 
+    // Epal lists people on mic, or the one person whose profile it came from.
+    const onMic = new Set(getListed(dialog).map((b) => readListed(b).key));
     busy = true;
     stopRequested = false;
     const room = location.pathname;
     try {
       if (!await confirmSend(gift, people)) return;
-      const entries = people.map((person) => ({ person, status: 'waiting', reason: '' }));
+      const entries = people.map((person) => ({ person, mic: onMic.has(person.key), status: 'waiting', reason: '' }));
       const tracker = openTracker(gift, entries);
       placeChat();
       const result = await giftAll(room, entries, gift.name, tracker.update);
@@ -1300,6 +1413,11 @@
     chrome.storage.local.get('self', (saved) => { self ??= saved?.self ?? null; });
   } catch {}
 
+  // What opened the gift window, to open it again for the people on mic.
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.('button, [role="button"]');
+    if (!pressing && !busy && button && !button.closest('[data-im-gift-scroll], [id^="epalext"], .epalext-lobby')) lastButton = { button, at: Date.now() };
+  }, true);
   document.addEventListener('click', onGiftClick, true);
   document.addEventListener('focusout', () => setTimeout(settleChat));
   for (const type of ['pointerdown', 'mousedown', 'click']) {
