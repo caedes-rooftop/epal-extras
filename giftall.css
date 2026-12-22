@@ -30,6 +30,29 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   color: inherit;
 }
 
+/* Epal's gift window, larger so more gifts fit. */
+[data-epalext-large] {
+  box-sizing: border-box !important;
+  width: min(640px, calc(100vw - 24px)) !important;
+  max-width: none !important;
+  height: min(880px, calc(100vh - 24px)) !important;
+  max-height: none !important;
+}
+
+/* Gifts always keep some room; on a small screen this part scrolls instead. */
+[data-epalext-large] :has(> [data-im-gift-scroll]) {
+  overflow-y: auto;
+}
+
+[data-epalext-large] [data-im-gift-scroll] {
+  min-height: 240px !important;
+}
+
+[data-epalext-large] [data-slot="card-grid"] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)) !important;
+}
+
 .epalext-lobby {
   margin-top: 12px;
 }
@@ -93,11 +116,17 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
 .epalext-lobby-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  max-height: 116px;
+  gap: 8px;
+  max-height: 100px;
   margin-top: 10px;
   padding: 2px;
   overflow-y: auto;
+}
+
+@media (max-height: 800px) {
+  .epalext-lobby-list {
+    max-height: 84px; /* two rows */
+  }
 }
 
 .epalext-lobby-list:empty {
@@ -108,8 +137,8 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   position: relative;
   flex: none;
   box-sizing: border-box;
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 50%;
@@ -139,16 +168,16 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #7255fa;
 }
 
 .epalext-person[aria-checked="true"]::before {
   position: absolute;
-  right: 5px;
-  bottom: 5px;
+  right: 3px;
+  bottom: 3px;
   z-index: 1;
   margin: 0;
 }

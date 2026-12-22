@@ -13,6 +13,7 @@
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
   const SCROLL_WAIT = 250; // for more people to load while scrolling
 
+  const EDGE = 12; // px kept free around the gift window
   const TRACKER_ID = 'epalext-giftall-tracker';
 
   const SUCCESS_TEXT = /gift success/i;
@@ -690,6 +691,36 @@
     }
   }
 
+  // The window is made larger than Epal expects, so it can end up partly off
+  // the screen. `translate` adds to the position Epal itself has set.
+  function keepOnScreen(dialog) {
+    const holder = dialog.parentElement;
+    let x = 0;
+    let y = 0;
+    const place = () => {
+      if (!dialog.isConnected) return stop();
+      const r = holder.getBoundingClientRect();
+      const shift = (start, size, room) => Math.max(EDGE, Math.min(start, room - EDGE - size)) - start;
+      const newX = Math.round(shift(r.left - x, r.width, document.documentElement.clientWidth));
+      const newY = Math.round(shift(r.top - y, r.height, window.innerHeight));
+      if (newX === x && newY === y) return;
+      x = newX;
+      y = newY;
+      holder.style.setProperty('translate', `${x}px ${y}px`);
+    };
+    const resized = new ResizeObserver(place);
+    const moved = new MutationObserver(place);
+    const stop = () => {
+      resized.disconnect();
+      moved.disconnect();
+      window.removeEventListener('resize', place);
+    };
+    resized.observe(holder);
+    moved.observe(holder, { attributes: true, attributeFilter: ['style'] });
+    window.addEventListener('resize', place);
+    place();
+  }
+
   function addBox() {
     if (busy || !LOBBY_PATH.test(location.pathname)) return;
     const dialog = getGiftDialog();
@@ -704,6 +735,8 @@
     all.addEventListener('click', () => toggleLobby(dialog, box));
     updateBox(box);
     (listed.closest('.min-h-12') || listed).after(box);
+    dialog.setAttribute('data-epalext-large', '');
+    keepOnScreen(dialog);
   }
 
   // Epal's own Gift button sends to the lobby once people from it are added.
