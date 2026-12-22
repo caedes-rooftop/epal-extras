@@ -14,10 +14,17 @@
   const UNDO_TIME = 8000;
 
   const features = globalThis.epalextFeatures;
-  let ignored = []; // { id, name, avatar }; id is null for people without a picture
+  // { id, name, avatar, sure }; id is null for people without a picture, and
+  // `sure` is set once the name comes from where Epal shows nothing else.
+  let ignored = [];
   const active = () => (features.isOn('ignore') ? ignored : []); // whom to hide now
 
   const albumOf = (img) => img.getAttribute('src')?.match(ALBUM)?.[1] ?? null;
+  // Animated frames bring their own <style>, which is not text to read.
+  const textOf = (node) => (node.querySelector('style, script')
+    ? [...node.childNodes].map((child) => (child.nodeType === Node.TEXT_NODE ? child.data
+      : child.nodeType === Node.ELEMENT_NODE && !child.matches('style, script') ? textOf(child) : '')).join('')
+    : node.textContent).trim();
   const same = (a, b) => (a.id || b.id ? a.id === b.id : a.name === b.name);
   const isIgnored = (person) => ignored.some((p) => same(p, person));
   globalThis.epalextIgnored = (person) => active().some((p) => same(p, person)); // for giftall.js
@@ -83,7 +90,7 @@
       const person = active().find((p) => same(p, { id, name }));
       if (!person) continue;
       found.add(row);
-      if (person.name !== name) rename(person, name);
+      if (person.name !== name || !person.sure) rename(person, name, true);
     }
     for (const img of findPictures(panel)) {
       const line = getLine(img, panel);
@@ -144,7 +151,7 @@
     const card = findCard(img);
     if (card) return card;
     let row = img.closest(ROW_BUTTON) ?? img.closest(ROW_BLOCK);
-    if (!row || !row.textContent.trim() || row.getBoundingClientRect().height > MAX_ROW) return null;
+    if (!row || !textOf(row) || row.getBoundingClientRect().height > MAX_ROW) return null;
     if ([...row.querySelectorAll('img')].some((other) => (albumOf(other) ?? albumOf(img)) !== albumOf(img))) return null;
     // The message list puts each button in a place of its own.
     const place = row.closest(PLACE);
@@ -159,7 +166,7 @@
     const isRow = (node) => node.matches('li, a, button, [role="listitem"], [role="option"], [role="row"]');
     // An item of a list with only them in it, such as a notification, can be tall.
     const item = img.closest('li');
-    if (item?.textContent.trim() && !item.querySelector('textarea, [role="tablist"], main')
+    if (item && textOf(item) && !item.querySelector('textarea, [role="tablist"], main')
       && [...item.querySelectorAll('img')].every((other) => (albumOf(other) ?? id) === id)) return item;
     let fallback = null;
     for (let node = img; node.parentElement && node !== document.body; node = node.parentElement) {
@@ -168,13 +175,13 @@
         || node.querySelector('textarea, [role="tablist"], main') || node.getBoundingClientRect().height > MAX_ROW) break;
       // The first or last row can look a little different, so a small one next
       // to someone else's is enough too.
-      const isLike = (other) => other !== node && other.tagName === node.tagName && other.querySelector('img') && other.textContent.trim()
+      const isLike = (other) => other !== node && other.tagName === node.tagName && other.querySelector('img') && textOf(other)
         && (other.className === node.className || (node.getBoundingClientRect().height <= SMALL_ROW
           && [...other.querySelectorAll('img')].some((i) => albumOf(i) && albumOf(i) !== id)));
-      if (node.textContent.trim() && [...parent.children].some(isLike)) return node;
-      if (isRow(node) && node.textContent.trim()) fallback = node;
+      if (textOf(node) && [...parent.children].some(isLike)) return node;
+      if (isRow(node) && textOf(node)) fallback = node;
       if ([...parent.querySelectorAll('img')].some((other) => (albumOf(other) ?? id) !== id)) {
-        return isRow(node) && node.textContent.trim() ? node : fallback;
+        return isRow(node) && textOf(node) ? node : fallback;
       }
     }
     return fallback;
@@ -256,7 +263,7 @@
     const found = [];
     for (let node = nameNode, level = 0; level < 4 && node.parentElement; node = node.parentElement, level++) {
       const row = node.parentElement;
-      const rest = row.textContent.replace(name, '').trim();
+      const rest = textOf(row).replace(name, '').trim();
       if (!/^[\d\s]{0,6}$/.test(rest) || [...row.querySelectorAll('img')].some(albumOf)) break;
       for (const other of row.children) {
         if (other !== node && (other.matches(MEDIA) || other.querySelector(MEDIA))) found.push(other);
@@ -269,8 +276,10 @@
   function findFrame(img) {
     const size = img.getBoundingClientRect().width;
     const found = new Set();
-    for (let up = img.parentElement; size && up && !up.textContent.trim() && up.getBoundingClientRect().width <= size * 3; up = up.parentElement) {
-      const media = [...up.querySelectorAll('img, canvas, video')];
+    for (let up = img.parentElement; size && up && !textOf(up) && up.getBoundingClientRect().width <= size * 3; up = up.parentElement) {
+      // An animated frame is a block with a moving background.
+      const media = [...up.querySelectorAll('*')].filter((node) => node.matches('img, canvas, video')
+        || (!node.querySelector('img') && getComputedStyle(node).backgroundImage !== 'none'));
       if (media.some((other) => other.matches('img') && (albumOf(other) ?? albumOf(img)) !== albumOf(img))) break;
       for (const other of media) {
         if (other !== img && !(other.matches('img') && albumOf(other)) && other.getBoundingClientRect().width >= size * 0.8) found.add(other);
@@ -379,6 +388,46 @@
     closeGaps(places);
   }
 
+  // --- Their name ---
+  // Chat lines, seats and the wallet go by name, so it has to be right.
+
+  const NOT_A_NAME = /^(?:(?:mic|lv\.?|level|vip)\s*\d+|[\d\s.,:+%]+[km]?|host|co-?host|owner|admin|moderator|mod|guest|new|online|offline|follow(?:ing|ers)?|chat|gift|report|ignore|stop ignoring|you)$/i;
+
+  // The texts closest to a picture that could be a name.
+  function getNamesNear(img) {
+    const id = albumOf(img);
+    for (let up = img.parentElement; up && !up.matches('body, main'); up = up.parentElement) {
+      if (up.querySelector(`${CHAT}, textarea`) || [...up.querySelectorAll('img')].some((other) => (albumOf(other) ?? id) !== id)) break;
+      const texts = [];
+      const walker = document.createTreeWalker(up, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        const value = text.data.trim();
+        if (value && value.length <= 60 && !NOT_A_NAME.test(value) && !text.parentElement.closest('[class*="epalext"], script, style')) texts.push(value);
+      }
+      const letters = texts.filter((value) => /\p{L}/u.test(value));
+      if (texts.length) return letters.length ? letters : texts;
+    }
+    return [];
+  }
+
+  const isOnStage = (img) => LOBBY_PATH.test(location.pathname) && !img.closest(`${CHAT}, [role="dialog"], [data-base-ui-portal], [data-sonner-toast], [data-voice-room-stage-header], [${HIDDEN}], [id^="epalext"], ${ROW_BUTTON}`);
+
+  // The one name at their pictures on stage, if it is clear.
+  function getStageName(id) {
+    const names = new Set([...(document.querySelector('[data-voice-room-stage]') ?? document).querySelectorAll(`img[src*="/album/${id}/"]`)].filter(isOnStage)
+      .map(getNamesNear).filter((texts) => texts.length === 1).flat());
+    return names.size === 1 ? [...names][0] : '';
+  }
+
+  // Corrects a name that was not certain when they were ignored.
+  function checkNames() {
+    for (const person of active()) {
+      if (!person.id || person.sure) continue;
+      const name = getStageName(person.id);
+      if (name && name !== person.name) rename(person, name, false);
+    }
+  }
+
   // --- The list of people ---
 
   function save() {
@@ -388,8 +437,8 @@
     update();
   }
 
-  function rename(person, name) {
-    person.name = name; // chat lines go by name, so keep it current
+  function rename(person, name, sure) {
+    Object.assign(person, { name, sure }); // chat lines go by name, so keep it current
     queueMicrotask(save);
   }
 
@@ -414,6 +463,7 @@
   }
 
   function update() {
+    checkNames();
     hideAll();
     muteVoices();
     addButton();
@@ -466,8 +516,12 @@
 
   function getProfile(dialog) {
     const img = [...dialog.querySelectorAll('img')].find(albumOf);
-    const name = dialog.querySelector('[title]:not(.epalext-ignore *)')?.title.trim() ?? '';
-    return img || name ? { id: img ? albumOf(img) : null, name, avatar: img?.src ?? '' } : null;
+    const id = img ? albumOf(img) : null;
+    // Medals can have a title as well, but do not show it as text.
+    const titles = [...dialog.querySelectorAll('[title]:not(.epalext-ignore *)')].filter((node) => node.title.trim());
+    const shown = titles.find((node) => node.textContent.trim() === node.title.trim())?.title.trim() ?? '';
+    const name = shown || (id && getStageName(id)) || (img && getNamesNear(img)[0]) || titles[0]?.title.trim() || '';
+    return img || name ? { id, name, avatar: img?.src ?? '', sure: !!shown } : null;
   }
 
   // "Ignore", or "Stop ignoring", in the profile Epal opens when you click
@@ -550,10 +604,8 @@
     stopPicking();
     const person = { id: albumOf(img), name: '', avatar: img.src };
     if (isIgnored(person)) return;
-    // The name is usually with the picture, or the first text next to it.
-    const row = findRow(img);
-    const walker = row && document.createTreeWalker(row, NodeFilter.SHOW_TEXT, (text) => (/\p{L}/u.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
-    person.name = img.alt.trim() && !/avatar|photo|image|profile/i.test(img.alt) ? img.alt.trim() : walker?.nextNode()?.data.trim().slice(0, 60) ?? '';
+    const alt = img.alt.trim();
+    person.name = getStageName(person.id) || (alt && !/avatar|photo|image|picture|profile/i.test(alt) ? alt : '') || getNamesNear(img)[0] || '';
     ignore(person);
   }, true);
 
