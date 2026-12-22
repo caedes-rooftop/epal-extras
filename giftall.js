@@ -1293,6 +1293,18 @@
     }
   }
 
+  // Only gifts from the Backpack can go to the lobby, so it is only offered there.
+  function followTab(dialog, box) {
+    const update = () => {
+      if (!box.isConnected) return watcher.disconnect();
+      const hidden = dialog.querySelector('[role="tab"][data-value="REWARD"]')?.getAttribute('aria-selected') !== 'true';
+      if (box.hidden !== hidden) box.hidden = hidden;
+    };
+    const watcher = new MutationObserver(update);
+    watcher.observe(dialog, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
+    update();
+  }
+
   // The window is made larger than Epal expects, so it can end up partly off
   // the screen. `translate` adds to the position Epal itself has set.
   function keepOnScreen(dialog) {
@@ -1352,6 +1364,7 @@
     all.addEventListener('click', () => toggleLobby(dialog, box));
     updateBox(box);
     (listed.closest('.min-h-12') || listed).after(box);
+    followTab(dialog, box);
     opener = lastButton && Date.now() - lastButton.at < 5000 ? lastButton.button : null;
     dialog.setAttribute('data-epalext-large', '');
     keepOnScreen(dialog);
@@ -1365,7 +1378,7 @@
     const dialog = getGiftDialog();
     const box = dialog && getBox(dialog);
     const button = e.target.closest?.('button');
-    if (!box || !button || button !== getSendButton(dialog)) return;
+    if (!box || box.hidden || !button || button !== getSendButton(dialog)) return;
     const added = getAvatars(box).filter(isChosen).map((a) => peopleOf.get(a));
     if (!added.length && !box.hasAttribute('data-loading')) return; // a normal gift
     e.preventDefault();

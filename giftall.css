@@ -94,6 +94,10 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   margin-top: 12px;
 }
 
+.epalext-lobby[hidden] {
+  display: none;
+}
+
 .epalext-lobby-head {
   display: flex;
   align-items: center;
