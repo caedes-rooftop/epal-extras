@@ -98,13 +98,16 @@
   // block with a line under it in following and followers. Carousels have slides.
   const ROW_BUTTON = 'button.w-full.text-left';
   const ROW_BLOCK = '.swiper-slide, .border-b.border-outline-normal';
-  // Posts, and cards that recommend people, are articles of any height. Most
-  // are the only thing in a link or an item of a list, which goes with them.
+  // Posts, comments and cards that recommend people are articles of any height.
+  // Most are the only thing in a link, an item of a list or, for comments, a
+  // plain block, which goes with them. Replies to a comment are inside it.
   function findCard(img) {
     const article = img.closest('article');
     if (!article) return null;
     const holder = article.parentElement;
-    const card = holder.matches('a, li') && holder.childElementCount === 1 ? holder : article;
+    const isComment = article.matches('.bg-transparent')
+      || [...holder.parentElement.children].some((other) => other !== holder && other.matches('div') && other.firstElementChild?.matches('article'));
+    const card = holder.childElementCount === 1 && (holder.matches('a, li') || (holder.matches('div') && isComment)) ? holder : article;
     const isCard = card === holder || [...holder.children].some((other) => other !== card && other.matches('article'));
     // Whose card it is shows first; others can be pictured further down.
     return isCard && [...card.querySelectorAll('img')].map(albumOf).find(Boolean) === albumOf(img) ? card : null;
