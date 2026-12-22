@@ -8,7 +8,8 @@
   const MAX_TRIES = 6; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
-  const PRELOAD_GROUP = 5;
+  const PRELOAD_GROUP = 10;
+  const PRELOAD_MIN = 5; // people; not worth it for fewer
   const MAX_FLYING = 3; // gifts sent but not answered yet
   const REFUSED_WAIT = 2000;
   const CONFIRM_TIMEOUT = 5000;
@@ -553,7 +554,7 @@
   // Has Epal load everyone's profile before the first gift. Only useful when it
   // remembers them, which the first group shows. Returns what to report.
   async function preload(room, people) {
-    if (people.length < PRELOAD_GROUP || !preloadHelps) return '';
+    if (people.length < PRELOAD_MIN || !preloadHelps) return '';
     const startAt = Date.now();
     for (let i = 0; i < people.length; i += PRELOAD_GROUP) {
       const group = people.slice(i, i + PRELOAD_GROUP);
@@ -598,7 +599,13 @@
     const startAt = Date.now();
     const ahead = pace.opened === person.key;
     pace.opened = null;
-    if (!ahead) await closePopups(room);
+    if (pace.skip) {
+      // No need to see it close: the next window is checked for this person.
+      checkStop(room);
+      if (hasPopup()) pressEscape();
+    } else if (!ahead) {
+      await closePopups(room);
+    }
     const row = await findRow(room, person);
     if (!row) return 'left';
     const findProfile = () => getProfile(person);
@@ -844,19 +851,25 @@
     document.addEventListener('pointerdown', onUserClick, true);
     document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
     let opened = false;
+    let lastAt = 0;
     try {
       for (;;) {
         await landed();
         if (fails >= MAX_FAILS) throw new Stop(`Stopped: ${MAX_FAILS} people in a row could not be gifted.`);
         const entry = queue.shift();
         if (!entry) {
+          lastAt = Date.now(); // everything is accepted, only messages are left
+          if (pace.pending.length) onProgress('Sent. Checking the last messages...');
           // A late error can still put someone back in the queue.
           const end = Date.now() + CONFIRM_TIMEOUT;
           while (!queue.length && pace.pending.length && Date.now() < end) {
             checkStop(room);
             await sleep(50);
           }
-          if (queue.length) continue;
+          if (queue.length) {
+            lastAt = 0;
+            continue;
+          }
           break;
         }
         const { person } = entry;
@@ -942,7 +955,7 @@
       observer.disconnect();
       requests.disconnect();
       // A profile that is still loading would pop up after the run.
-      const loaded = Date.now() + 1500;
+      const loaded = Date.now() + 3000;
       while (pace.loading && !pace.loading() && Date.now() < loaded && location.pathname === room) await sleep(50);
       if (location.pathname === room && hasPopup()) pressEscape();
       document.removeEventListener('pointerdown', onUserClick, true);
@@ -954,7 +967,7 @@
         entry.reason = 'Not sent, the run stopped first';
       }
       result.interval = pace.interval / 1000;
-      result.seconds = (Date.now() - startedAt) / 1000;
+      result.seconds = ((lastAt || Date.now()) - startedAt) / 1000;
     }
     return result;
   }
