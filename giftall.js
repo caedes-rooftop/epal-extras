@@ -723,7 +723,7 @@
       }
       if (answer >= 400 && answer < 500) {
         refusedAt ||= Date.now();
-        if (Date.now() - refusedAt > REFUSED_WAIT) throw new Rejected(`Epal refused it (${answer})`);
+        if (Date.now() - refusedAt > REFUSED_WAIT) throw new Rejected(`E-PAL refused it (${answer})`);
       }
       if (location.pathname !== room && Date.now() - pace.sentAt > 3000) break; // no message will come
       await pageChange();
@@ -733,13 +733,13 @@
       return 'sent';
     }
     if (toasts.length && toasts.every((t) => TOO_FAST_TEXT.test(t))) return 'too fast';
-    if (toasts.length) throw new Rejected(`Epal says: "${toasts[0].slice(0, 120)}"`);
+    if (toasts.length) throw new Rejected(`E-PAL says: "${toasts[0].slice(0, 120)}"`);
     if (started) {
       // Probably because of the head start, so do without it from here on.
       pace.overlap = false;
       return 'unclear';
     }
-    throw new Unclear('Stopped: Epal did not confirm the last gift.');
+    throw new Unclear('Stopped: E-PAL did not confirm the last gift.');
   }
 
   const isTextField = (node) => node instanceof HTMLElement
@@ -821,9 +821,9 @@
     } else if (error && !accepted && TOO_FAST_TEXT.test(error)) {
       return 'too fast';
     } else if (error) {
-      finish('missed', `Epal says: "${error.slice(0, 120)}"${accepted ? ', check the chat' : ''}`);
+      finish('missed', `E-PAL says: "${error.slice(0, 120)}"${accepted ? ', check the chat' : ''}`);
     } else {
-      finish('missed', 'Not confirmed by Epal, check the chat');
+      finish('missed', 'Not confirmed by E-PAL, check the chat');
     }
   }
 
@@ -864,9 +864,9 @@
       pace.skip = false; // careful from here on
       await sleep(400); // the message on the page tells why
       if (TOO_FAST_TEXT.test(flight.text) || (status === 429 && !flight.text)) tooFast(entry, flight.sentAt, flight.gap);
-      else if (flight.text) miss(entry, `Epal says: "${flight.text.slice(0, 120)}"`);
+      else if (flight.text) miss(entry, `E-PAL says: "${flight.text.slice(0, 120)}"`);
       else if (status >= 400 && status < 500) queue.unshift(entry); // refused; the retry shows why
-      else miss(entry, 'Not confirmed by Epal, check the chat');
+      else miss(entry, 'Not confirmed by E-PAL, check the chat');
       flight.done = true;
     };
     // Waits until few enough gifts are still unanswered.
@@ -876,7 +876,7 @@
           if (flight.status || Date.now() - flight.sentAt < RESULT_TIMEOUT) continue;
           pace.skip = false;
           flight.done = true;
-          miss(flight.entry, 'Not confirmed by Epal, check the chat');
+          miss(flight.entry, 'Not confirmed by E-PAL, check the chat');
         }
         await sleep(20);
       }
@@ -905,7 +905,7 @@
       pace.early = false; // wait for the message from here on
       if (entry.group) {
         // Never sent again: some of them may have received it.
-        entry.group.forEach((e) => miss(e, `Epal says: "${text.slice(0, 120)}", check the chat`));
+        entry.group.forEach((e) => miss(e, `E-PAL says: "${text.slice(0, 120)}", check the chat`));
         fails = 1;
         return;
       }
@@ -913,7 +913,7 @@
         entry.status = 'waiting';
         return tooFast(entry, Date.now(), 1000);
       }
-      miss(entry, `Epal says: "${text.slice(0, 120)}"`);
+      miss(entry, `E-PAL says: "${text.slice(0, 120)}"`);
     };
     const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
@@ -955,8 +955,8 @@
         }
         if (outcome !== 'too fast') break;
         result.slowed++;
-        if (tries >= MAX_TRIES) throw new Stop('Stopped: Epal keeps saying it is too frequent. Try again later.');
-        onProgress('Epal says it is too frequent. Waiting a moment...');
+        if (tries >= MAX_TRIES) throw new Stop('Stopped: E-PAL keeps saying it is too frequent. Try again later.');
+        onProgress('E-PAL says it is too frequent. Waiting a moment...');
         const until = Date.now() + RETRY_DELAY * 2 ** (tries - 1);
         while (Date.now() < until) {
           checkStop(room);
@@ -1030,7 +1030,7 @@
             entry.reason = error.message;
             if (error instanceof Unclear) {
               entry.status = 'missed';
-              entry.reason = 'Not confirmed by Epal, check the chat';
+              entry.reason = 'Not confirmed by E-PAL, check the chat';
             }
             if (!(error instanceof StepFailed || error instanceof Rejected)) throw error;
             outcome = 'failed';
@@ -1038,7 +1038,7 @@
           if (outcome === 'sent') entry.status = 'sent';
           if (outcome === 'unclear') {
             entry.status = 'missed';
-            entry.reason = 'Not confirmed by Epal, check the chat';
+            entry.reason = 'Not confirmed by E-PAL, check the chat';
           }
           if (outcome === 'left') entry.reason = 'Left the lobby';
           if (outcome === 'left' || outcome === 'failed') entry.status = 'missed';
@@ -1049,11 +1049,11 @@
           }
           if (outcome !== 'too fast') break;
           result.slowed++;
-          if (tries >= MAX_TRIES) throw new Stop('Stopped: Epal keeps saying it is too frequent. Try again later.');
+          if (tries >= MAX_TRIES) throw new Stop('Stopped: E-PAL keeps saying it is too frequent. Try again later.');
           pace.interval = Math.max(pace.interval, Math.min(pace.gap, 10000)) + INTERVAL_STEP;
           pace.nextAt = Date.now() + RETRY_DELAY * 2 ** (tries - 1);
           tries++;
-          onProgress('Epal says it is too frequent. Waiting a moment...');
+          onProgress('E-PAL says it is too frequent. Waiting a moment...');
         }
       }
       await closePopups(room);
@@ -1203,11 +1203,11 @@
           `${sent} of ${entries.length} gifts sent.`,
           sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / sent).toFixed(1)}s per gift.` : '',
           result.preload || '',
-          result.quiet ? `${result.quiet} accepted by Epal's server without a message on the page.` : '',
+          result.quiet ? `${result.quiet} accepted by E-PAL's server without a message on the page.` : '',
           // Shows which step is worth speeding up.
-          result.mic > 1 ? `${result.mic} on mic in one go, with Epal's own button.` : '',
+          result.mic > 1 ? `${result.mic} on mic in one go, with E-PAL's own button.` : '',
           sent - result.mic > 1 ? `Profile ${average(0)}s, gift window ${average(1)}s, confirmation ${average(2)}s.` : '',
-          result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}, now ${result.interval.toFixed(1)}s between gifts.` : '',
+          result.slowed ? `E-PAL said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}, now ${result.interval.toFixed(1)}s between gifts.` : '',
         ].filter(Boolean).join(' ');
         // Missed people first: they are the ones that need attention.
         box.append(el('div', { className: 'results' },
@@ -1273,7 +1273,7 @@
       if (!dialog.isConnected) {
         keepUntil = Date.now() + 60000;
         addWhenOpened = room;
-        showMessage(`Epal closed the gift window. Open it again and everyone is added by themselves. (Reason: ${problem})`);
+        showMessage(`E-PAL closed the gift window. Open it again and everyone is added by themselves. (Reason: ${problem})`);
         return;
       }
       const listed = getListed(dialog);

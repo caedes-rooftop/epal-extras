@@ -187,7 +187,7 @@
   function rejected(panel, button, now) {
     const { kind, balance } = pending;
     learnFromRejection();
-    const why = siteError ? `Epal says: "${siteError}".` : 'The number of draws left did not change.';
+    const why = siteError ? `E-PAL says: "${siteError}".` : 'The number of draws left did not change.';
     pending = null;
     if (kind === 'ev' && evBalance(panel) !== balance) {
       stop(kind, 'Stopped: ev changed but the number of draws left did not.');
@@ -224,7 +224,7 @@
 
     if (pending && FLAGGED_TEXT.test(siteError)) {
       reset();
-      setStatus(`Stopped. Epal says: "${siteError}".`);
+      setStatus(`Stopped. E-PAL says: "${siteError}".`);
       return;
     }
 
