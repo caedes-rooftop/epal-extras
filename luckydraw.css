@@ -49,21 +49,6 @@
   color: #fff;
 }
 
-/* No draws left */
-.epalext-autodraw-toggle:has(input:disabled),
-.epalext-autodraw-toggle:has(input:disabled) input {
-  cursor: not-allowed;
-}
-
-.epalext-autodraw-toggle:has(input:disabled) {
-  background-color: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.35);
-}
-
-.epalext-autodraw-toggle:has(input:disabled) input {
-  border-color: rgba(255, 255, 255, 0.25);
-}
-
 .epalext-autodraw-toggle input {
   appearance: none;
   flex: none;

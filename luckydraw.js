@@ -32,7 +32,7 @@
     ev: { label: 'Auto-draw all ev draws', text: /^(\d+)ev to Draw\((\d+)\)$/ },
   };
   const ORDER = ['free', 'ev'];
-  const ARMED_TEXT = 'Auto-draw is ready. Press the ticked button to start.';
+  const ARMED_TEXT = 'Auto-draw is on. It starts when you press the draw button.';
 
   // Epal shows "Operation is too frequent, try again later" in a Sonner toast.
   // Only toast-like elements are checked, so chat messages with the same words
@@ -375,16 +375,6 @@
       const height = `${button.el.offsetHeight}px`;
       if (style.top !== top) style.top = top;
       if (style.height !== height) style.height = height;
-
-      // Nothing left to draw: keep the toggle visible but switched off. During
-      // a run, wait until the last result has been shown.
-      const empty = button.left === 0 && running !== kind;
-      if (input.disabled !== empty) input.disabled = empty;
-      if (empty && armed[kind]) {
-        armed[kind] = false;
-        if (status === ARMED_TEXT && !armed.free && !armed.ev) status = '';
-        render();
-      }
     }
     if (group && !document.getElementById(STATUS_ID)) {
       const p = document.createElement('p');

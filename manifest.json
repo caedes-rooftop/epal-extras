@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Epal Extras",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Sticker zoom in lobby chat and auto-draw for Lucky Draw on Epal. Unofficial, not affiliated with Epal.",
   "permissions": [
     "storage"
