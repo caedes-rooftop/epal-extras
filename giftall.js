@@ -471,6 +471,7 @@
       row.scrollIntoView({ block: 'nearest' });
       press(row);
       pace.opened = next.key;
+      pace.loading = () => getProfile(next);
     } catch {}
   }
 
@@ -539,10 +540,12 @@
     if (!profile) {
       row.scrollIntoView({ block: 'nearest' });
       press(row);
+      pace.loading = findProfile;
       profile = await waitFor(findProfile, room, 'Their profile did not open');
     }
     const profileAt = Date.now();
     press(profile.querySelector('button[aria-label="Gift"]'));
+    pace.loading = getGiftDialog;
     let opened = false;
     // Epal may close the window when it gets round to confirming the last gift.
     const checkOpen = () => {
@@ -555,6 +558,7 @@
       const d = getGiftDialog();
       return d && isFor(d, person);
     }, room, 'Their gift window did not open');
+    pace.loading = null;
 
     const tab = await waitFor(() => getGiftDialog()?.querySelector('[role="tab"][data-value="REWARD"]'), room, 'The Backpack tab was not found');
     if (tab.getAttribute('aria-selected') !== 'true') press(tab);
@@ -661,7 +665,7 @@
     // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
     const pace = { interval: 0, nextAt: 0, sentAt: 0, acceptedAt: 0, gap: 0, steps: [0, 0, 0], opened: null, overlap: true, early: true, pending: [],
       // null until the first gift shows that Epal's answers can be seen.
-      skip: null, flights: [], lastAt: 0, slowedAt: 0 };
+      skip: null, loading: null, flights: [], lastAt: 0, slowedAt: 0 };
     const queue = [...entries];
     const flying = () => pace.flights.filter((f) => !f.done);
     const miss = (entry, reason) => {
@@ -862,6 +866,9 @@
       result.quiet = pace.pending.length;
       observer.disconnect();
       requests.disconnect();
+      // A profile that is still loading would pop up after the run.
+      const loaded = Date.now() + 1500;
+      while (pace.loading && !pace.loading() && Date.now() < loaded && location.pathname === room) await sleep(50);
       if (location.pathname === room && hasPopup()) pressEscape();
       document.removeEventListener('pointerdown', onUserClick, true);
       userClickAt = 0;
