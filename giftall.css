@@ -1,3 +1,10 @@
+/* Epal's profile and gift popups are used but not shown while gifts are sent. */
+html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]),
+html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]) * {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .epalext-giftall-open {
   flex: none;
   margin: 0 16px 12px;

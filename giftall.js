@@ -3,11 +3,12 @@
 
   const LOBBY_PATH = /\/chill\/chatroom\//;
   const MAX_PEOPLE = 100; // per send, one gift each
-  const GIFT_INTERVAL = 3000; // least time between two gifts, in ms
-  const INTERVAL_STEP = 500; // added each time Epal says it is too frequent
+  const INTERVAL_STEP = 500; // ms added between gifts each time Epal says it is too frequent
   const RETRY_DELAY = 4000; // wait after "too frequent"; doubles each time in a row
   const MAX_TRIES = 4; // attempts per person when it is too frequent
-  const STEP_TIMEOUT = 8000; // for a popup to open
+  const STEP_TIMEOUT = 5000; // for a popup to open
+  const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
+  const TYPING_PAUSE = 2000; // hold the next gift until you have not typed for this long
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
   const SCROLL_WAIT = 250; // for more people to load while scrolling
   const REMEMBER = 12 * 60 * 60 * 1000; // how long "already gifted" is kept
@@ -17,9 +18,12 @@
   const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
 
   class Stop extends Error {}
+  class StepFailed extends Stop {} // before sending, so trying again is safe
 
   let busy = false;
   let stopRequested = false;
+  let lastTyped = 0;
+  let closing = false; // true while this script sends its own Escape key
   let toasts = []; // texts of messages Epal showed since the last send click
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,7 +40,7 @@
       checkStop(room);
       const found = find();
       if (found) return found;
-      if (Date.now() > end) throw new Stop(`Stopped: ${what}.`);
+      if (Date.now() > end) throw new StepFailed(`Stopped: ${what}.`);
       await sleep(50);
     }
   }
@@ -99,7 +103,9 @@
     }
     const seen = new Set();
     let idle = 0;
-    for (let round = 0; idle < 4 && round < 1000; round++) {
+    // At the bottom, give slow connections longer if people are still missing.
+    const patience = () => (seen.size < (getRoster()?.online ?? 0) - 1 ? 16 : 4);
+    for (let round = 0; idle < patience() && round < 1000; round++) {
       checkStop(room);
       let fresh = false;
       for (const row of getRows(scroller)) {
@@ -110,8 +116,9 @@
         if (visit(person, row)) return row;
       }
       const atBottom = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
-      if (atBottom) idle = fresh ? 0 : idle + 1;
-      else scroller.scrollTop += Math.max(scroller.clientHeight * 0.8, 40);
+      // Start counting again after any progress, so each batch gets the full wait.
+      idle = fresh || !atBottom ? 0 : idle + 1;
+      if (!atBottom) scroller.scrollTop += Math.max(scroller.clientHeight * 0.8, 40);
       await sleep(SCROLL_WAIT);
     }
     return null;
@@ -210,9 +217,11 @@
   async function closePopups(room) {
     const open = () => getGiftDialog() || getDialogs().some((d) => d.querySelector('button[aria-label="Gift"]'));
     if (!open()) return;
+    closing = true;
     (document.activeElement || document.body).dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
     );
+    closing = false;
     const end = Date.now() + 1500;
     while (open() && Date.now() < end) {
       checkStop(room);
@@ -262,7 +271,9 @@
     // gifted a second time by accident.
     remember(room, person.key, 'unclear');
     toasts = [];
-    pace.nextAt = Date.now() + pace.interval;
+    pace.gap = Date.now() - pace.sentAt;
+    pace.sentAt = Date.now();
+    pace.nextAt = pace.sentAt + pace.interval;
     button.click();
 
     const end = Date.now() + RESULT_TIMEOUT;
@@ -280,9 +291,18 @@
       : `Stopped: Epal did not confirm the gift for ${person.name}. Check the chat before gifting them again.`);
   }
 
+  const isTextField = (node) => node instanceof HTMLElement
+    && (node.isContentEditable || node.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"])'));
+
+  function onKey(e) {
+    if (!closing && isTextField(e.target)) lastTyped = Date.now();
+  }
+
   async function giftAll(room, people, giftName, onProgress) {
-    const pace = { interval: GIFT_INTERVAL, nextAt: 0 };
-    const result = { sent: 0, left: [], message: '' };
+    // No fixed wait: each gift starts as soon as Epal has confirmed the last one.
+    const pace = { interval: 0, nextAt: 0, sentAt: 0, gap: 0 };
+    const result = { sent: 0, left: [], message: '', slowed: 0, seconds: 0 };
+    const startedAt = Date.now();
     const observer = new MutationObserver((mutations) => {
       for (const { addedNodes } of mutations) {
         for (const node of addedNodes) {
@@ -293,17 +313,39 @@
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('keydown', onKey, true);
+    document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
     try {
       for (const [i, person] of people.entries()) {
-        for (let tries = 1; ; tries++) {
+        let misses = 0;
+        for (let tries = 1; ;) {
+          while (Date.now() - lastTyped < TYPING_PAUSE) {
+            checkStop(room);
+            onProgress(i, 'Waiting while you type...');
+            await sleep(100);
+          }
           onProgress(i, `Gifting ${person.name} (${i + 1} of ${people.length})`);
-          const outcome = await giftOne(room, person, giftName, pace);
+          const focused = document.activeElement;
+          let outcome;
+          try {
+            outcome = await giftOne(room, person, giftName, pace);
+          } catch (error) {
+            // Often a click elsewhere on the page that closed the popup.
+            if (error instanceof StepFailed && ++misses < MAX_MISSES) continue;
+            throw error;
+          }
           if (outcome === 'sent') result.sent++;
           if (outcome === 'left') result.left.push(person.name);
+          if (isTextField(focused)) {
+            await closePopups(room);
+            focused.focus({ preventScroll: true });
+          }
           if (outcome !== 'too fast') break;
+          result.slowed++;
           if (tries >= MAX_TRIES) throw new Stop('Stopped: Epal keeps saying it is too frequent. Try again later.');
-          pace.interval += INTERVAL_STEP;
+          pace.interval = Math.max(pace.interval, Math.min(pace.gap, 10000)) + INTERVAL_STEP;
           pace.nextAt = Date.now() + RETRY_DELAY * 2 ** (tries - 1);
+          tries++;
           onProgress(i, 'Epal says it is too frequent. Waiting a moment...');
         }
       }
@@ -313,6 +355,9 @@
       result.message = error instanceof Stop ? error.message : `Stopped by an error: ${error.message}`;
     } finally {
       observer.disconnect();
+      document.removeEventListener('keydown', onKey, true);
+      document.documentElement.removeAttribute('data-epalext-gifting');
+      result.seconds = (Date.now() - startedAt) / 1000;
     }
     return result;
   }
@@ -426,6 +471,8 @@
         text.textContent = [
           result.message,
           `${result.sent} of ${total} gifts sent.`,
+          result.sent > 1 ? `Took ${Math.round(result.seconds)}s, ${(result.seconds / result.sent).toFixed(1)}s per gift.` : '',
+          result.slowed ? `Epal said "too frequent" ${result.slowed} time${result.slowed === 1 ? '' : 's'}.` : '',
           result.left.length ? `Skipped, no longer here: ${result.left.join(', ')}.` : '',
         ].filter(Boolean).join(' ');
         button.disabled = false;
