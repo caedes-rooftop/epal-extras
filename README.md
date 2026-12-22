@@ -114,8 +114,8 @@ In lobby chat, point at a sticker to enlarge it. Click it for the largest size, 
 ## Privacy
 
 - Your settings and ignore list are saved in your browser only.
-- Nothing is collected, and nothing is sent to anyone but E-PAL. To gift a lobby, the extension asks E-PAL for the lobby's member list and uses E-PAL's own gift windows.
-- It only runs on `epal.gg`, and its only permission is `storage`.
+- Nothing is collected, and nothing is sent to anyone but E-PAL. To show people, their pictures are loaded from where E-PAL keeps them. To gift a lobby, the extension asks E-PAL for the lobby's member list and uses E-PAL's own gift windows.
+- It only runs on `epal.gg`, and its only other permission is `storage`, for your settings.
 
 ## If something doesn't work
 
@@ -132,4 +132,4 @@ E-PAL changes its site now and then, which can break a feature until the extensi
 
 ## Build
 
-`python3 build.py` makes the packages for Chrome and Firefox in `dist/`. Both have the same code.
+`python3 build.py` makes the packages for Chrome and Firefox in `dist/`. Both have the same code. The same code always gives the same files, and their checksums are in `dist/SHA256SUMS.txt`.

@@ -386,9 +386,11 @@
   let membersUrl = '';
   const roomId = (room) => room.split('/').filter(Boolean).pop();
   const knowsMembers = (room) => membersUrl.includes(`/voice/${roomId(room)}/members`);
+  // Only from E-PAL: a picture from elsewhere could have such an address too.
+  const isEpal = ({ origin, protocol, hostname }) => origin === location.origin || (protocol === 'https:' && hostname.endsWith('.epal.gg'));
   new PerformanceObserver((list) => {
     for (const { name } of list.getEntries()) {
-      if (/\/voice\/[^/]+\/members(\?|$)/.test(name)) membersUrl = name;
+      if (/\/voice\/[^/]+\/members(\?|$)/.test(name) && isEpal(new URL(name))) membersUrl = name;
     }
   }).observe({ type: 'resource', buffered: true });
 
