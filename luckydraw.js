@@ -8,8 +8,14 @@
   // Epal rejects a draw made within about 3s of the last accepted one. In a
   // timing test every gap of 3.65s or more worked and the longest rejected gap
   // was 3.34s. A rejected draw does not restart the wait.
-  const DRAW_INTERVAL = 3700; // ms from one draw click to the next
-  const INTERVAL_STEP = 500; // ms added for the rest of the run after a rejected draw
+  const DRAW_INTERVAL = 3700; // ms from one draw click to the next, and the fastest allowed
+  // The spacing adapts when Epal says a draw is too frequent, and is remembered.
+  const INTERVAL_STEP = 500; // ms added after a draw was too frequent
+  const EASE_STEP = 250; // ms taken off again after a clean streak
+  const EASE_AFTER = 10; // clean draws needed; doubles each time a draw is too frequent
+  const MAX_EASE_AFTER = 160;
+  const MAX_INTERVAL = 60000;
+  const STORAGE_KEY = 'drawTiming';
   const RETRY_DELAY = 2000; // ms before retrying; doubles with each rejection in a row
   const MAX_TRIES = 5; // attempts at one draw before giving up
   const RESULT_TIMEOUT = 10000; // treat the draw as rejected if the count has not dropped
@@ -32,6 +38,7 @@
   // are ignored.
   const TOAST = '[data-sonner-toast], [data-sonner-toaster], [role="alert"], [role="status"], [class*="toast" i]';
   const ERROR_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit|try again|please wait|busy|error|fail/i;
+  const TOO_FAST_TEXT = /too (fast|quick|many|often|frequent)|frequent|slow down|rate limit/i;
   const FLAGGED_TEXT = /\bbots?\b|automated|unusual|suspicious|captcha|verify/i;
 
   // Ticking a box only arms auto-draw. Pressing that draw button starts it:
@@ -42,7 +49,11 @@
   let status = '';
   let evPrice = null; // price when the run started
   let pending = null; // { kind, before, balance, since } while waiting for a draw to finish
-  let interval = DRAW_INTERVAL; // current spacing, longer once a draw was rejected
+  let interval = DRAW_INTERVAL; // current spacing
+  let easeAfter = EASE_AFTER;
+  let cleanDraws = 0; // accepted draws since the spacing last changed
+  let acceptedAt = 0; // click time of the last accepted draw in this run
+  let rejectedGap = 0; // longest gap that was too frequent for the current draw
   let clickedAt = 0; // time of the last draw click
   let tries = 0; // rejected attempts in a row
   let siteError = ''; // error message Epal showed since the last click
@@ -125,8 +136,52 @@
     return html !== '' && now - pending.htmlSince >= SETTLE;
   }
 
+  // chrome.storage works in Firefox too. Saving fails harmlessly on pages left
+  // open while the extension was reloaded.
+  function loadTiming() {
+    try {
+      chrome.storage.local.get(STORAGE_KEY, (data) => {
+        const saved = data?.[STORAGE_KEY];
+        if (Number.isFinite(saved?.interval)) {
+          interval = Math.min(Math.max(saved.interval, DRAW_INTERVAL), MAX_INTERVAL);
+        }
+        if (Number.isFinite(saved?.easeAfter)) {
+          easeAfter = Math.min(Math.max(saved.easeAfter, EASE_AFTER), MAX_EASE_AFTER);
+        }
+      });
+    } catch {}
+  }
+
+  function setTiming(ms) {
+    interval = Math.round(Math.min(Math.max(ms, DRAW_INTERVAL), MAX_INTERVAL));
+    cleanDraws = 0;
+    try {
+      chrome.storage.local.set({ [STORAGE_KEY]: { interval, easeAfter } });
+    } catch {}
+  }
+
+  function learnFromRejection() {
+    // Without an earlier draw in this run the real gap is unknown.
+    if (!acceptedAt || !TOO_FAST_TEXT.test(siteError)) return;
+    if (!rejectedGap) easeAfter = Math.min(easeAfter * 2, MAX_EASE_AFTER);
+    rejectedGap = clickedAt - acceptedAt;
+    setTiming(Math.max(interval, rejectedGap) + INTERVAL_STEP);
+  }
+
+  function learnFromSuccess() {
+    if (rejectedGap && tries > 1) {
+      // Far off: aim between the longest gap that failed and the one that worked.
+      setTiming(Math.max(interval, (rejectedGap + clickedAt - acceptedAt) / 2));
+    } else if (!rejectedGap && ++cleanDraws >= easeAfter && interval > DRAW_INTERVAL) {
+      setTiming(interval - EASE_STEP);
+    }
+    rejectedGap = 0;
+    acceptedAt = clickedAt;
+  }
+
   function rejected(panel, button, now) {
     const { kind, balance } = pending;
+    learnFromRejection();
     const why = siteError ? `Epal says: "${siteError}".` : 'The number of draws left did not change.';
     pending = null;
     if (kind === 'ev' && evBalance(panel) !== balance) {
@@ -135,9 +190,8 @@
       stop(kind, `Stopped. ${why}`);
     } else if (running === kind) {
       const delay = RETRY_DELAY * 2 ** (tries - 1);
-      interval += INTERVAL_STEP;
-      nextAt = now + delay;
-      setStatus(`${why} Trying again in ${Math.ceil(delay / 1000)}s. ${drawnText()}`);
+      nextAt = Math.max(now + delay, acceptedAt + interval);
+      setStatus(`${why} Trying again in ${Math.ceil((nextAt - now) / 1000)}s. ${drawnText()}`);
     }
   }
 
@@ -177,8 +231,8 @@
         if (!resultShown(panel, now) && now - pending.droppedAt < SHOW_TIMEOUT) return;
         pending = null;
         drawn++;
+        learnFromSuccess();
         tries = 0;
-        if (siteError) interval += INTERVAL_STEP;
         nextAt = clickedAt + interval;
         setStatus(running === kind
           ? `${drawnText()} Untick to stop.`
@@ -264,7 +318,8 @@
     running = kind;
     drawn = 0;
     tries = 0;
-    interval = DRAW_INTERVAL;
+    acceptedAt = 0;
+    rejectedGap = 0;
     clickedAt = now;
     evPrice = null;
     notReadySince = 0;
@@ -320,6 +375,7 @@
     }
   }
 
+  loadTiming();
   new MutationObserver((mutations) => {
     watchForErrors(mutations);
     placeToggles();
