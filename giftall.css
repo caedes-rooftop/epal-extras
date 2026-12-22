@@ -5,6 +5,29 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   pointer-events: none !important;
 }
 
+/* Epal's hidden copy of the chat, shown on top of Room Details. */
+[data-epalext-chat-parent] {
+  display: contents !important;
+}
+
+[data-epalext-chat] {
+  display: flex !important;
+  position: fixed !important;
+  inset: auto !important;
+  top: var(--epalext-chat-top) !important;
+  left: var(--epalext-chat-left) !important;
+  box-sizing: border-box !important;
+  width: var(--epalext-chat-width) !important;
+  height: var(--epalext-chat-height) !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 12px 12px !important;
+  border: 0 !important;
+  background: var(--epalext-chat-background, #0b0a10) !important;
+  color: inherit;
+}
+
 .epalext-lobby {
   margin-top: 12px;
 }

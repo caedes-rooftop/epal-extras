@@ -71,13 +71,110 @@
     return null;
   }
 
+  function getTabs() {
+    const room = [...document.querySelectorAll('[role="tab"][data-value="room"]')].find(visible);
+    const list = room?.closest('[role="tablist"]');
+    const chat = list && [...list.querySelectorAll('[role="tab"]')].find((t) => t !== room);
+    return { list, room, chat };
+  }
+
   async function openRoster(room) {
     // During a run the tab is never switched, so the page stays yours.
     if (!getRoster() && !busy) {
-      const tab = [...document.querySelectorAll('[role="tab"][data-value="room"]')].find(visible);
-      if (tab) press(tab);
+      const { room: tab } = getTabs();
+      // A plain click first: a full mouse press can close the gift window.
+      tab?.click();
+      const end = Date.now() + 1000;
+      while (!getRoster() && Date.now() < end) await sleep(50);
+      if (!getRoster() && tab) press(tab);
+      if (getRoster()) showChat(); // stay in the chat, as far as you can see
     }
     return waitFor(getRoster, room, 'the "Online" list in Room Details was not found');
+  }
+
+  // --- Live Chat while Room Details stays open ---
+  // The rows that open a profile only exist while Room Details is open. Epal
+  // always keeps a second, hidden copy of the chat for small screens, so that
+  // one is shown on top of Room Details.
+
+  let chat = null; // { panel, parents } while the copy is shown
+  let loading = false; // true while the list of people is being read
+  let keepUntil = 0; // keep Room Details open until the gift window is reopened
+
+  function placeChat() {
+    const { list } = getTabs();
+    const side = list?.closest('[data-voice-room-right-panel]');
+    if (!chat || !side) return false;
+    const area = side.getBoundingClientRect();
+    const top = list.getBoundingClientRect().bottom + 12;
+    const values = { left: area.left, top, width: area.width, height: area.bottom - top };
+    for (const [name, value] of Object.entries(values)) {
+      document.documentElement.style.setProperty(`--epalext-chat-${name}`, `${value}px`);
+    }
+    document.documentElement.style.setProperty('--epalext-chat-background', getComputedStyle(side).backgroundColor);
+    return values.width > 0 && values.height > 0;
+  }
+
+  // Returns false when this layout has no usable copy of the chat.
+  function showChat() {
+    if (chat) return true;
+    const panel = document.querySelector('[data-voice-room-chat-panel="mobile"]');
+    if (!panel || visible(panel) || !panel.showPopover) return false;
+    const parents = [];
+    for (let p = panel.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).display === 'none') parents.push(p);
+    }
+    chat = { panel, parents };
+    if (!placeChat()) {
+      chat = null;
+      return false;
+    }
+    parents.forEach((p) => p.setAttribute('data-epalext-chat-parent', ''));
+    panel.setAttribute('data-epalext-chat', '');
+    panel.setAttribute('popover', 'manual'); // puts it on top of everything
+    try {
+      panel.showPopover();
+    } catch {}
+    if (!visible(panel)) {
+      hideChat();
+      return false;
+    }
+    for (const el of panel.querySelectorAll('*')) {
+      if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight;
+    }
+    return true;
+  }
+
+  function hideChat() {
+    if (!chat) return;
+    const { panel, parents } = chat;
+    chat = null;
+    try {
+      panel.hidePopover();
+    } catch {}
+    panel.removeAttribute('popover');
+    panel.removeAttribute('data-epalext-chat');
+    parents.forEach((p) => p.removeAttribute('data-epalext-chat-parent'));
+  }
+
+  // Once nothing needs Room Details any more, really open Live Chat.
+  function settleChat() {
+    if (!chat || busy || loading || getGiftDialog() || Date.now() < keepUntil) return;
+    hideChat();
+    const tab = getTabs().chat;
+    if (tab) press(tab);
+  }
+
+  function onTabEvent(e) {
+    if (pressing || !(busy || chat)) return;
+    const tab = e.target.closest?.('[role="tab"]');
+    const tabs = getTabs();
+    if (!tab) return;
+    if (tab === tabs.room) hideChat();
+    if (tab === tabs.chat && getRoster() && showChat()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
   }
 
   // Your own row is not a button, so it is never included.
@@ -451,12 +548,13 @@
   async function toggleLobby(dialog, box) {
     const list = box.querySelector('.epalext-lobby-list');
     const count = box.querySelector('.epalext-lobby-count');
-    if (busy || box.hasAttribute('data-loading')) return;
+    if (busy || loading) return;
     if (list.children.length) {
       list.replaceChildren();
       return updateBox(box);
     }
     box.setAttribute('data-loading', '');
+    loading = true;
     count.textContent = 'Loading...';
     stopRequested = false;
     const room = location.pathname;
@@ -464,6 +562,7 @@
       const { online } = await openRoster(room);
       const people = await collectPeople(room);
       if (!dialog.isConnected) {
+        keepUntil = Date.now() + 60000;
         showMessage('Room Details had to be opened first. Open the gift window again and tick "All in lobby".');
         return;
       }
@@ -485,6 +584,7 @@
       showMessage(error.message);
     } finally {
       box.removeAttribute('data-loading');
+      loading = false;
     }
   }
 
@@ -540,6 +640,8 @@
       showMessage(error.message);
     } finally {
       busy = false;
+      keepUntil = 0;
+      settleChat();
     }
   }
 
@@ -549,6 +651,13 @@
   } catch {}
 
   document.addEventListener('click', onGiftClick, true);
-  new MutationObserver(addBox).observe(document.body, { childList: true, subtree: true });
+  for (const type of ['pointerdown', 'mousedown', 'click']) {
+    document.addEventListener(type, onTabEvent, true);
+  }
+  window.addEventListener('resize', placeChat);
+  new MutationObserver(() => {
+    addBox();
+    settleChat();
+  }).observe(document.body, { childList: true, subtree: true });
   addBox();
 })();
