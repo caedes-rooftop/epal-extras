@@ -8,7 +8,7 @@
   const MAX_TRIES = 4; // attempts per person when it is too frequent
   const STEP_TIMEOUT = 5000; // for a popup to open
   const MAX_MISSES = 3; // attempts per person when a popup does not open or gets closed
-  const TYPING_PAUSE = 2000; // hold the next gift until you have not typed for this long
+  const MAX_INTERRUPTIONS = 30; // the same, when a click of yours closed it
   const RESULT_TIMEOUT = 12000; // for Epal to confirm a gift
   const SCROLL_WAIT = 250; // for more people to load while scrolling
   const REMEMBER = 12 * 60 * 60 * 1000; // how long "already gifted" is kept
@@ -19,11 +19,13 @@
 
   class Stop extends Error {}
   class StepFailed extends Stop {} // before sending, so trying again is safe
+  class Interrupted extends StepFailed {}
 
   let busy = false;
   let stopRequested = false;
-  let lastTyped = 0;
-  let closing = false; // true while this script sends its own Escape key
+  let sending = false; // true while this script presses Epal's Gift button
+  let pressing = false; // true while this script sends its own mouse events
+  let userClickAt = 0; // last click by the user since the current attempt began
   let toasts = []; // texts of messages Epal showed since the last send click
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,6 +42,7 @@
       checkStop(room);
       const found = find();
       if (found) return found;
+      if (userClickAt && Date.now() - userClickAt > 300) throw new Interrupted('Stopped: it was interrupted too often.');
       if (Date.now() > end) throw new StepFailed(`Stopped: ${what}.`);
       await sleep(50);
     }
@@ -49,11 +52,13 @@
   function press(el) {
     const options = { bubbles: true, cancelable: true, composed: true, button: 0, detail: 1 };
     const pointer = { ...options, pointerType: 'mouse', isPrimary: true, pointerId: 1 };
+    pressing = true;
     el.dispatchEvent(new PointerEvent('pointerdown', pointer));
     el.dispatchEvent(new MouseEvent('mousedown', options));
     el.dispatchEvent(new PointerEvent('pointerup', pointer));
     el.dispatchEvent(new MouseEvent('mouseup', options));
     el.dispatchEvent(new MouseEvent('click', options));
+    pressing = false;
   }
 
   // --- Reading Epal's page ---
@@ -69,7 +74,8 @@
   }
 
   async function openRoster(room) {
-    if (!getRoster()) {
+    // During a run the tab is never switched, so the page stays yours.
+    if (!getRoster() && !busy) {
       const tab = [...document.querySelectorAll('[role="tab"][data-value="room"]')].find(visible);
       if (tab) press(tab);
     }
@@ -167,10 +173,21 @@
     return cards.length === 1 ? readCard(cards[0]) : null;
   }
 
+  // People Epal itself lists in the gift window: those on mic, or one person.
+  const getListed = (dialog) => [...dialog.querySelectorAll('button[aria-pressed]')]
+    .filter((b) => !b.closest('[data-im-gift-scroll]'));
+  const isTicked = (button) => button.getAttribute('aria-pressed') === 'true';
+
+  function readListed(button) {
+    const name = button.getAttribute('aria-label') || '';
+    const avatar = button.querySelector('img')?.src || '';
+    const id = userId(button);
+    return { key: id || `${name}|${avatar}`, id, name, avatar };
+  }
+
   // The gift window must be for exactly this one person.
   function isFor(dialog, person) {
-    const chosen = [...dialog.querySelectorAll('button[aria-pressed="true"]')]
-      .filter((b) => !b.closest('[data-im-gift-scroll]'));
+    const chosen = getListed(dialog).filter(isTicked);
     if (chosen.length !== 1) return false;
     return person.id ? userId(chosen[0]) === person.id
       : chosen[0].getAttribute('aria-label') === person.name;
@@ -217,11 +234,9 @@
   async function closePopups(room) {
     const open = () => getGiftDialog() || getDialogs().some((d) => d.querySelector('button[aria-label="Gift"]'));
     if (!open()) return;
-    closing = true;
-    (document.activeElement || document.body).dispatchEvent(
+    document.body.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }),
     );
-    closing = false;
     const end = Date.now() + 1500;
     while (open() && Date.now() < end) {
       checkStop(room);
@@ -274,7 +289,9 @@
     pace.gap = Date.now() - pace.sentAt;
     pace.sentAt = Date.now();
     pace.nextAt = pace.sentAt + pace.interval;
+    sending = true;
     button.click();
+    sending = false;
 
     const end = Date.now() + RESULT_TIMEOUT;
     while (!toasts.length && Date.now() < end) await sleep(50);
@@ -294,8 +311,8 @@
   const isTextField = (node) => node instanceof HTMLElement
     && (node.isContentEditable || node.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="button"])'));
 
-  function onKey(e) {
-    if (!closing && isTextField(e.target)) lastTyped = Date.now();
+  function onUserClick() {
+    if (!pressing) userClickAt = Date.now();
   }
 
   async function giftAll(room, people, giftName, onProgress) {
@@ -313,17 +330,19 @@
       }
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onUserClick, true);
     document.documentElement.toggleAttribute('data-epalext-gifting', true); // hides the popups
     try {
       for (const [i, person] of people.entries()) {
         let misses = 0;
+        let interruptions = 0;
         for (let tries = 1; ;) {
-          while (Date.now() - lastTyped < TYPING_PAUSE) {
+          while (!getRoster()) {
             checkStop(room);
-            onProgress(i, 'Waiting while you type...');
+            onProgress(i, 'Waiting: go back to Room Details to continue.');
             await sleep(100);
           }
+          userClickAt = 0;
           onProgress(i, `Gifting ${person.name} (${i + 1} of ${people.length})`);
           const focused = document.activeElement;
           let outcome;
@@ -331,13 +350,13 @@
             outcome = await giftOne(room, person, giftName, pace);
           } catch (error) {
             // Often a click elsewhere on the page that closed the popup.
-            if (error instanceof StepFailed && ++misses < MAX_MISSES) continue;
+            if (error instanceof Interrupted ? ++interruptions < MAX_INTERRUPTIONS
+              : error instanceof StepFailed && ++misses < MAX_MISSES) continue;
             throw error;
           }
           if (outcome === 'sent') result.sent++;
           if (outcome === 'left') result.left.push(person.name);
-          if (isTextField(focused)) {
-            await closePopups(room);
+          if (isTextField(focused) && focused !== document.activeElement) {
             focused.focus({ preventScroll: true });
           }
           if (outcome !== 'too fast') break;
@@ -355,7 +374,8 @@
       result.message = error instanceof Stop ? error.message : `Stopped by an error: ${error.message}`;
     } finally {
       observer.disconnect();
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onUserClick, true);
+      userClickAt = 0;
       document.documentElement.removeAttribute('data-epalext-gifting');
       result.seconds = (Date.now() - startedAt) / 1000;
     }
@@ -389,60 +409,25 @@
     close.addEventListener('click', () => dialog.close());
   }
 
-  // Resolves with the chosen people, or null when cancelled.
-  function confirmPeople(gift, people, online, room) {
+  // Resolves with true when the user really wants to send.
+  function confirmSend(gift, people, room) {
     return new Promise((resolve) => {
-      const already = gifted[room] || {};
-      const allowed = Math.min(MAX_PEOPLE, gift.owned);
-      let free = allowed;
-      const boxes = people.map((person) => {
-        const input = el('input', { type: 'checkbox' });
-        input.checked = !already[person.key] && free > 0;
-        if (input.checked) free--;
-        return input;
-      });
-      const list = el('ul', {}, ...people.map((person, i) => {
-        const label = el('label', {}, boxes[i],
-          el('img', { src: person.avatar, alt: '' }),
-          el('span', { className: 'name', textContent: person.name }));
-        const state = already[person.key]?.state;
-        if (state) label.append(el('span', { className: 'tag', textContent: state === 'sent' ? 'Already gifted' : 'Maybe gifted' }));
-        return el('li', {}, label);
-      }));
-
-      const summary = el('p', { className: 'summary' });
-      const note = el('p', { className: 'note' });
-      const all = el('button', { type: 'button', textContent: 'All' });
-      const none = el('button', { type: 'button', textContent: 'None' });
+      const n = people.length;
+      const again = people.filter((p) => gifted[room]?.[p.key]).map((p) => p.name);
       const cancel = el('button', { type: 'button', textContent: 'Cancel' });
-      const send = el('button', { type: 'button', className: 'primary' });
-
-      const chosen = () => people.filter((_, i) => boxes[i].checked);
-      const update = () => {
-        const n = chosen().length;
-        summary.textContent = `${n} of ${people.length} people, 1 each. You have ${gift.owned}.`;
-        const missing = online - 1 - people.length;
-        note.textContent = n > MAX_PEOPLE ? `The limit is ${MAX_PEOPLE} people per send.`
-          : n > gift.owned ? `You only have ${gift.owned} of this gift.`
-            : missing > 0 ? `${missing} more ${missing === 1 ? 'person is' : 'people are'} online but could not be listed.`
-              : people.length > allowed ? `Only the first ${allowed} can be gifted at once.` : '';
-        send.textContent = `Send ${n} gift${n === 1 ? '' : 's'}`;
-        send.disabled = n === 0 || n > allowed;
-      };
-
+      const send = el('button', { type: 'button', className: 'primary', textContent: `Send ${n} gift${n === 1 ? '' : 's'}` });
       const dialog = openWindow(
-        el('header', {}, el('img', { src: gift.icon, alt: '' }), el('div', {}, el('h3', { textContent: `Gift ${gift.name} to everyone` }), summary)),
-        el('div', { className: 'tools' }, all, none), list, note,
+        el('header', {}, el('img', { src: gift.icon, alt: '' }), el('div', {},
+          el('h3', { textContent: `Gift ${gift.name} to ${n} ${n === 1 ? 'person' : 'people'}?` }),
+          el('p', { className: 'summary', textContent: `1 each. You have ${gift.owned}.` }))),
+        el('p', { className: 'names', textContent: people.map((p) => p.name).join(', ') }),
+        el('p', { className: 'note', textContent: again.length ? `Already gifted or maybe gifted: ${again.join(', ')}.` : '' }),
         el('footer', {}, cancel, send),
       );
-      let answer = null;
-      list.addEventListener('change', update);
-      all.addEventListener('click', () => { boxes.forEach((b, i) => { b.checked = i < allowed; }); update(); });
-      none.addEventListener('click', () => { boxes.forEach((b) => { b.checked = false; }); update(); });
+      let answer = false;
       cancel.addEventListener('click', () => dialog.close());
-      send.addEventListener('click', () => { answer = chosen(); dialog.close(); });
+      send.addEventListener('click', () => { answer = true; dialog.close(); });
       dialog.addEventListener('close', () => resolve(answer));
-      update();
     });
   }
 
@@ -481,25 +466,123 @@
     };
   }
 
-  async function start(dialog) {
-    if (busy) return;
+  // --- The lobby part of Epal's gift window ---
+
+  const getBox = (dialog) => dialog.querySelector('.epalext-lobby');
+  const getAvatars = (box) => [...box.querySelectorAll('.epalext-person')];
+  const isChosen = (avatar) => avatar.getAttribute('aria-checked') === 'true';
+  const peopleOf = new WeakMap(); // avatar button -> person
+
+  function updateBox(box) {
+    const avatars = getAvatars(box);
+    const n = avatars.filter(isChosen).length;
+    const all = box.querySelector('.epalext-lobby-all');
+    all.setAttribute('aria-checked', String(avatars.length > 0));
+    box.querySelector('.epalext-lobby-count').textContent = avatars.length ? `${n} of ${avatars.length} added` : '';
+  }
+
+  function makeAvatar(box, person, state) {
+    const avatar = el('button', { type: 'button', className: 'epalext-person' }, el('img', { src: person.avatar, alt: '' }));
+    avatar.setAttribute('role', 'checkbox');
+    avatar.setAttribute('aria-label', person.name);
+    avatar.title = state ? `${person.name} (${state === 'sent' ? 'already gifted' : 'maybe gifted, check the chat'})` : person.name;
+    avatar.toggleAttribute('data-gifted', !!state);
+    avatar.addEventListener('click', () => {
+      avatar.setAttribute('aria-checked', String(!isChosen(avatar)));
+      updateBox(box);
+    });
+    peopleOf.set(avatar, person);
+    return avatar;
+  }
+
+  async function toggleLobby(dialog, box) {
+    const list = box.querySelector('.epalext-lobby-list');
+    const count = box.querySelector('.epalext-lobby-count');
+    if (busy || box.hasAttribute('data-loading')) return;
+    if (list.children.length) {
+      list.replaceChildren();
+      return updateBox(box);
+    }
+    box.setAttribute('data-loading', '');
+    count.textContent = 'Loading...';
+    stopRequested = false;
+    const room = location.pathname;
+    try {
+      await loadGifted();
+      const { online } = await openRoster(room);
+      const people = await collectPeople(room);
+      if (!dialog.isConnected) {
+        showMessage('Room Details had to be opened first. Open the gift window again and tick "All in lobby".');
+        return;
+      }
+      const listed = getListed(dialog);
+      const keys = new Set(listed.map((b) => readListed(b).key));
+      let free = MAX_PEOPLE - listed.filter(isTicked).length;
+      const avatars = people.filter((p) => !keys.has(p.key)).map((person) => {
+        const state = gifted[room]?.[person.key]?.state;
+        const avatar = makeAvatar(box, person, state);
+        avatar.setAttribute('aria-checked', String(!state && free-- > 0));
+        return avatar;
+      });
+      list.replaceChildren(...avatars);
+      updateBox(box);
+      const missing = online - 1 - people.length;
+      if (!avatars.length) count.textContent = 'Nobody else here';
+      else if (missing > 0) count.textContent += `, ${missing} could not be listed`;
+    } catch (error) {
+      count.textContent = '';
+      showMessage(error.message);
+    } finally {
+      box.removeAttribute('data-loading');
+    }
+  }
+
+  function addBox() {
+    if (busy || !LOBBY_PATH.test(location.pathname)) return;
+    const dialog = getGiftDialog();
+    if (!dialog || getBox(dialog)) return;
+    const listed = getListed(dialog)[0]?.parentElement;
+    if (!listed) return;
+    const all = el('button', { type: 'button', className: 'epalext-lobby-all' }, el('span', { className: 'box' }), 'All in lobby');
+    all.setAttribute('role', 'checkbox');
+    const box = el('div', { className: 'epalext-lobby' },
+      el('div', { className: 'epalext-lobby-head' }, el('span', { className: 'epalext-lobby-count' }), all),
+      el('div', { className: 'epalext-lobby-list' }));
+    all.addEventListener('click', () => toggleLobby(dialog, box));
+    updateBox(box);
+    (listed.closest('.min-h-12') || listed).after(box);
+  }
+
+  // Epal's own Gift button sends to the lobby once people from it are added.
+  function onGiftClick(e) {
+    if (sending) return;
+    const dialog = getGiftDialog();
+    const box = dialog && getBox(dialog);
+    const button = e.target.closest?.('button');
+    if (!box || !button || button !== getSendButton(dialog)) return;
+    const added = getAvatars(box).filter(isChosen).map((a) => peopleOf.get(a));
+    if (!added.length && !box.hasAttribute('data-loading')) return; // a normal gift
+    e.preventDefault();
+    e.stopPropagation();
+    if (!added.length || busy) return;
+    start(dialog, [...getListed(dialog).filter(isTicked).map(readListed), ...added]);
+  }
+
+  async function start(dialog, people) {
     const gift = getSelectedGift(dialog);
     if (!gift) return showMessage('Pick a gift first.');
-    if (gift.owned === null) return showMessage('Only gifts from your Backpack can be sent to everyone, so no Buffs are spent.');
+    if (gift.owned === null) return showMessage('Only gifts from your Backpack can be sent to the lobby, so no Buffs are spent.');
+    if (getQuantity(dialog) !== '1') return showMessage('The lobby gets one gift each. Set the quantity to 1.');
+    if (people.length > MAX_PEOPLE) return showMessage(`The limit is ${MAX_PEOPLE} people at once. You picked ${people.length}.`);
+    if (people.length > gift.owned) return showMessage(`You only have ${gift.owned} of ${gift.name}, but picked ${people.length} people.`);
 
     busy = true;
     stopRequested = false;
     const room = location.pathname;
     try {
-      await loadGifted();
-      await closePopups(room);
-      const { online } = await openRoster(room);
-      const people = await collectPeople(room);
-      if (!people.length) return showMessage('There is nobody else in the lobby.');
-      const chosen = await confirmPeople(gift, people, online, room);
-      if (!chosen) return;
-      const progress = openProgress(chosen.length);
-      const result = await giftAll(room, chosen, gift.name, progress.update);
+      if (!await confirmSend(gift, people, room)) return;
+      const progress = openProgress(people.length);
+      const result = await giftAll(room, people, gift.name, progress.update);
       busy = false;
       progress.finish(result);
     } catch (error) {
@@ -509,17 +592,7 @@
     }
   }
 
-  function addButton() {
-    if (!LOBBY_PATH.test(location.pathname)) return;
-    const dialog = getGiftDialog();
-    if (!dialog || dialog.querySelector('.epalext-giftall-open')) return;
-    const footer = getSendButton(dialog)?.parentElement.parentElement;
-    if (!footer || !dialog.contains(footer) || footer === dialog) return;
-    const button = el('button', { type: 'button', className: 'epalext-giftall-open', textContent: 'Gift this to everyone in the lobby' });
-    button.addEventListener('click', () => start(dialog));
-    footer.before(button);
-  }
-
-  new MutationObserver(addButton).observe(document.body, { childList: true, subtree: true });
-  addButton();
+  document.addEventListener('click', onGiftClick, true);
+  new MutationObserver(addBox).observe(document.body, { childList: true, subtree: true });
+  addBox();
 })();

@@ -1,26 +1,136 @@
 /* Epal's profile and gift popups are used but not shown while gifts are sent. */
 html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]),
 html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]) * {
-  opacity: 0 !important;
+  visibility: hidden !important; /* also keeps them from taking the focus */
   pointer-events: none !important;
 }
 
-.epalext-giftall-open {
-  flex: none;
-  margin: 0 16px 12px;
-  padding: 9px 16px;
+.epalext-lobby {
+  margin-top: 12px;
+}
+
+.epalext-lobby-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a9a6bb;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.epalext-lobby-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #7255fa, #b04df0);
-  color: #fff;
-  font-size: 13px;
+  background: none;
+  color: #e9e8f0;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 20px;
   cursor: pointer;
 }
 
-.epalext-giftall-open:hover {
-  filter: brightness(1.12);
+.epalext-lobby-all .box {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 5px;
+}
+
+.epalext-lobby-all[aria-checked="true"] .box {
+  border-color: #7255fa;
+  background: #7255fa;
+}
+
+.epalext-lobby-all[aria-checked="true"] .box::before,
+.epalext-person[aria-checked="true"]::before {
+  content: '';
+  box-sizing: border-box;
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.epalext-lobby[data-loading] .epalext-lobby-all {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.epalext-lobby-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-height: 116px;
+  margin-top: 10px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.epalext-lobby-list:empty {
+  display: none;
+}
+
+.epalext-person {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.epalext-person img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  opacity: 0.5;
+}
+
+.epalext-person[data-gifted]:not([aria-checked="true"]) img {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+.epalext-person[aria-checked="true"] {
+  border-color: #7255fa;
+}
+
+.epalext-person[aria-checked="true"] img {
+  opacity: 1;
+}
+
+.epalext-person[aria-checked="true"]::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7255fa;
+}
+
+.epalext-person[aria-checked="true"]::before {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 1;
+  margin: 0;
 }
 
 #epalext-giftall,
@@ -90,63 +200,12 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   display: none;
 }
 
-#epalext-giftall ul {
-  flex: 1;
-  min-height: 60px;
-  margin: 0;
-  padding: 0;
+#epalext-giftall .names {
+  max-height: 160px;
   overflow-y: auto;
-  list-style: none;
+  overflow-wrap: anywhere;
 }
 
-#epalext-giftall label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  cursor: pointer;
-}
-
-#epalext-giftall label:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-#epalext-giftall input {
-  appearance: auto;
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #7255fa;
-}
-
-#epalext-giftall label img {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-#epalext-giftall .name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#epalext-giftall .tag {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #a9a6bb;
-  font-size: 11px;
-}
-
-#epalext-giftall .tools,
 #epalext-giftall footer {
   display: flex;
   gap: 8px;
@@ -167,11 +226,6 @@ html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], butt
   font-weight: 600;
   line-height: 18px;
   cursor: pointer;
-}
-
-#epalext-giftall .tools button {
-  padding: 3px 12px;
-  font-size: 12px;
 }
 
 #epalext-giftall button.primary {
