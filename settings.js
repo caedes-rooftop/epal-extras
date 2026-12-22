@@ -27,7 +27,7 @@
       try {
         listener();
       } catch (error) {
-        console.error('Epal Extras:', error); // the others still have to hear it
+        console.error('E-PAL Extras:', error); // the others still have to hear it
       }
     }
   };

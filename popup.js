@@ -54,7 +54,7 @@
       await chrome.tabs.sendMessage(tab.id, { type: 'pick' });
       window.close();
     } catch {
-      document.getElementById('problem').textContent = 'Open Epal in this tab first. If it is open, refresh the page.';
+      document.getElementById('problem').textContent = 'Open E-PAL in this tab first. If it is open, refresh the page.';
     }
   });
 

@@ -1,13 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "Epal Extras",
-  "version": "0.18.2",
-  "description": "Sticker zoom, Lucky Draw auto-draw, gifting everyone in an Epal lobby and ignoring people. Unofficial, not affiliated with Epal.",
+  "name": "E-PAL Extras",
+  "version": "0.18.3",
+  "description": "Sticker zoom, Lucky Draw auto-draw, gifting everyone in an E-PAL lobby and ignoring people. Unofficial, not affiliated with E-PAL.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "storage"
   ],
   "action": {
-    "default_title": "Epal Extras",
+    "default_title": "E-PAL Extras",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    },
     "default_popup": "popup.html"
   },
   "content_scripts": [
