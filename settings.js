@@ -33,6 +33,12 @@
     }
   };
 
+  // The profile Epal opens when you click someone in a lobby. The window with
+  // your messages has a Gift button as well, but also something to type in.
+  const TYPING = 'textarea, input:not([type="range"], [type="checkbox"], [type="radio"]), [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
+  globalThis.epalextIsProfile = (dialog) => !!dialog.querySelector('button[aria-label="Gift"]')
+    && !dialog.querySelector(`[data-im-gift-scroll], [role="tablist"], ${TYPING}`);
+
   globalThis.epalextFeatures = {
     list: LIST,
     isOn,

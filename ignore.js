@@ -8,7 +8,7 @@
   const HIDDEN = 'data-epalext-ignored';
   const CHAT = '[data-voice-room-right-panel], [data-voice-room-chat-panel]';
   const GIFT_WINDOW = '[data-im-gift-scroll]';
-  const PROFILE_GIFT = 'button[aria-label="Gift"]';
+  const isProfile = globalThis.epalextIsProfile;
   const MAX_ROW = 320; // px; anything taller is more than one row of a list
   const SMALL_ROW = 160;
   const UNDO_TIME = 8000;
@@ -372,7 +372,7 @@
         const dialog = img.closest('[role="dialog"]');
         // Gift windows stay complete, so nobody is gifted unseen; an open
         // profile was opened on purpose.
-        if (dialog?.querySelector(`${GIFT_WINDOW}, ${PROFILE_GIFT}`)) continue;
+        if (dialog && (dialog.querySelector(GIFT_WINDOW) || isProfile(dialog))) continue;
         // In a lobby only known rows are hidden; the rest is people on mic.
         const onStage = inLobby && !dialog && !img.closest('[data-base-ui-portal]');
         const row = findKnownRow(img) ?? (onStage ? null : findRow(img));
@@ -534,7 +534,10 @@
     }
     if (document.documentElement.hasAttribute('data-epalext-gifting')) return;
     for (const dialog of document.querySelectorAll('[role="dialog"]')) {
-      if (!dialog.querySelector(PROFILE_GIFT) || dialog.querySelector(GIFT_WINDOW)) continue;
+      if (!isProfile(dialog)) {
+        dialog.querySelector('.epalext-ignore')?.remove(); // Epal may reuse the window
+        continue;
+      }
       let button = dialog.querySelector('.epalext-ignore button');
       if (!button) {
         button = el('button', { type: 'button' });

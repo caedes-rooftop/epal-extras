@@ -82,7 +82,7 @@
     if (document.documentElement.hasAttribute('data-epalext-gifting')) return;
     const wanted = new Set();
     for (const dialog of isOn() && LOBBY_PATH.test(location.pathname) ? document.querySelectorAll('[role="dialog"]') : []) {
-      if (!dialog.querySelector('button[aria-label="Gift"]') || dialog.querySelector('[data-im-gift-scroll]')) continue;
+      if (!globalThis.epalextIsProfile(dialog)) continue;
       const id = [...dialog.querySelectorAll('img')].map(albumOf).find(Boolean);
       if (!id || !isOnMic(id)) continue;
       // Someone who is muted because you ignore them has no use for it.

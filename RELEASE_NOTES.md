@@ -1,6 +1,8 @@
-# E-PAL Extras 1.1.0
+# E-PAL Extras 1.1.1
 
 **New: volume per person.** Click someone on mic in a lobby and use the slider in their profile to make them quieter or louder. Only you hear the difference, and it's remembered for each person.
+
+**Fixed:** the Ignore links no longer show up below your messages in a lobby.
 
 ---
 

@@ -474,8 +474,7 @@
 
   const getDialogs = () => [...document.querySelectorAll('[role="dialog"]')].filter(visible);
   const getGiftDialog = () => getDialogs().find((d) => d.querySelector('[data-im-gift-scroll]'));
-  const getProfile = (person) => getDialogs().find((d) => !d.querySelector('[data-im-gift-scroll]')
-    && d.querySelector('button[aria-label="Gift"]')
+  const getProfile = (person) => getDialogs().find((d) => globalThis.epalextIsProfile(d)
     && (person.id ? userId(d) === person.id
       : [...d.querySelectorAll('[title]')].some((t) => t.title === person.name)));
 
@@ -526,7 +525,7 @@
 
   // --- Sending ---
 
-  const hasPopup = () => getGiftDialog() || getDialogs().some((d) => d.querySelector('button[aria-label="Gift"]'));
+  const hasPopup = () => getGiftDialog() || getDialogs().some(globalThis.epalextIsProfile);
 
   function pressEscape() {
     document.body.dispatchEvent(

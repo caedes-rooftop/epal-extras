@@ -1,6 +1,9 @@
-/* Epal's profile and gift popups are used but not shown while gifts are sent. */
-html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]),
-html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll], button[aria-label="Gift"]) * {
+/* Epal's profile and gift popups are used but not shown while gifts are sent.
+   The window with your messages has a Gift button too, but stays. */
+html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll]),
+html[data-epalext-gifting] [data-base-ui-portal]:has([data-im-gift-scroll]) *,
+html[data-epalext-gifting] [data-base-ui-portal]:has(button[aria-label="Gift"]):not(:has(textarea, [contenteditable], [role="textbox"], [role="tablist"])),
+html[data-epalext-gifting] [data-base-ui-portal]:has(button[aria-label="Gift"]):not(:has(textarea, [contenteditable], [role="textbox"], [role="tablist"])) * {
   visibility: hidden !important; /* also keeps them from taking the focus */
   pointer-events: none !important;
   transition: none !important; /* Epal waits for these before closing */
