@@ -1,0 +1,38 @@
+E-PAL Extras adds what's missing on E-PAL: ignore people without them being told, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
+
+IGNORE PEOPLE
+• Hides their messages, lobby chat, entrances, notifications, posts, comments and rows in lists
+• Mutes them on mic, and covers their picture, frame, name and medals
+• Covers their name in your wallet, with a button to show it
+• Only you see the difference, and you can undo it at any time
+
+GIFT A WHOLE LOBBY
+• "All in lobby" in the gift window adds everyone who is there
+• Leave out anyone you like, then confirm once
+• Shows who received it and who was missed
+• For gifts from your Backpack: one each, up to 100 people at a time
+
+LUCKY DRAW AUTO-DRAW
+• Tick Auto, press the draw button once, and it keeps going
+• Shows each result and stops when your draws or ev run out
+• Please note: Auto on the ev draws spends your ev until you stop it
+
+BIGGER STICKERS
+• Point at a sticker in lobby chat to enlarge it, or click it to go even bigger
+
+YOU DECIDE
+• Every feature has its own switch behind the extension's button
+
+PRIVACY
+• No data collection, ads or tracking
+• Your settings and ignore list stay in your browser
+• Runs on epal.gg only
+
+HOW TO START
+1. Install the extension and refresh your E-PAL tabs.
+2. Click the puzzle piece in the toolbar and pin E-PAL Extras.
+3. Click its button to switch features on or off, or to ignore someone.
+
+Ignoring only hides people from you. To stop someone from contacting you, use E-PAL's own block or report.
+
+Unofficial. Not made by, affiliated with or supported by E-PAL.

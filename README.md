@@ -117,6 +117,8 @@ In lobby chat, point at a sticker to enlarge it. Click it for the largest size, 
 - Nothing is collected, and nothing is sent to anyone but E-PAL. To show people, their pictures are loaded from where E-PAL keeps them. To gift a lobby, the extension asks E-PAL for the lobby's member list and uses E-PAL's own gift windows.
 - It only runs on `epal.gg`, and its only other permission is `storage`, for your settings.
 
+See the [privacy policy](PRIVACY.md) for the details.
+
 ## If something doesn't work
 
 | Problem | Try this |
