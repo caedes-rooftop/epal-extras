@@ -1,6 +1,6 @@
 # E-PAL Extras
 
-A browser extension that adds what's missing on [E-PAL](https://www.epal.gg): ignore people without them knowing, set how loud each person is, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
+A browser extension that adds what's missing on [E-PAL](https://www.epal.gg): enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them knowing.
 
 Works in Chrome 111 or newer (and browsers based on it, such as Edge and Brave) and Firefox 128 or newer.
 
@@ -15,6 +15,24 @@ Works in Chrome 111 or newer (and browsers based on it, such as Edge and Brave) 
 
 ## Features
 
+### Bigger stickers
+- Point at a sticker in lobby chat to enlarge it, or click it to see it very large
+
+### Gift a whole lobby
+- **All in lobby** in E-PAL's own gift window adds everyone who is there
+- Leave out anyone you like before sending
+- Asks before anything is sent, then shows live progress, who received it and who was missed
+- Backpack gifts only, one each, up to 100 people at a time
+
+### Volume per person
+- Make one person on mic quieter or louder with a slider, only for you
+- Remembered for each person; E-PAL's own volume control keeps working
+
+### eMeow auto-draw
+- An **Auto** box on the free draws and on the ev draws
+- Shows each result before drawing again, and slows down if E-PAL says it's too frequent
+- Stops by itself when draws or ev run out, or if the ev price changes
+
 ### Ignore people
 Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 
@@ -23,24 +41,6 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 - **Muted on mic:** you don't hear them; everyone else does
 - **Covered in your wallet:** transactions stay, and a **Show** button reveals the name
 - **Left out** when you gift everyone in a lobby
-
-### Gift a whole lobby
-- **All in lobby** in E-PAL's own gift window adds everyone who is there
-- Leave out anyone you like before sending
-- Asks before anything is sent, then shows live progress, who received it and who was missed
-- Backpack gifts only, one each, up to 100 people at a time
-
-### Lucky Draw auto-draw
-- An **Auto** box on the free draws and on the ev draws
-- Shows each result before drawing again, and slows down if E-PAL says it's too frequent
-- Stops by itself when draws or ev run out, or if the ev price changes
-
-### Volume per person
-- Make one person on mic quieter or louder with a slider, only for you
-- Remembered for each person; E-PAL's own volume control keeps working
-
-### Bigger stickers
-- Point at a sticker in lobby chat to enlarge it, or click it to see it very large
 
 ### Your choice
 - Every feature has its own switch behind the extension's button, and changes apply at once
@@ -70,21 +70,8 @@ In Chrome, replace the files in the same folder with the new ones, press the rel
 ### Switch features on and off
 Click the **E-PAL Extras** button in the toolbar. Everything is on to begin with. Switching off *Hide ignored people* shows everyone again but keeps your list.
 
-### Ignore someone
-Use whichever is easiest:
-
-| Where | How |
-|---|---|
-| Anywhere on E-PAL | Click the extension's button, then **Ignore someone**, then their picture |
-| In a lobby | Open their profile and click **Ignore** |
-| Anywhere, faster | Hold **Alt** and click their picture |
-
-A message with **Undo** appears for a few seconds. Press **Esc** or **Cancel** if you change your mind while picking.
-
-### Stop ignoring someone
-- Click the extension's button and press **Stop ignoring** next to their name, or
-- open their profile in a lobby and click **Stop ignoring**, or
-- press **Alt+Shift+I** on E-PAL to open your list.
+### Stickers
+In lobby chat, point at a sticker to enlarge it. Click it for the largest size, and click anywhere or press **Esc** to close.
 
 ### Gift everyone in a lobby
 1. In the lobby, open E-PAL's gift window and choose the **Backpack** tab.
@@ -102,15 +89,28 @@ You need at least as many of the gift as there are people.
 
 100% is the volume set in E-PAL, so above 100% only helps while E-PAL's own volume isn't at its maximum.
 
-### Auto-draw
-1. Open Lucky Draw and tick **Auto** next to the free draws or the ev draws.
+### eMeow auto-draw
+1. Open eMeow (the Lucky Draw window) and tick **Auto** next to the free draws or the ev draws.
 2. Press that draw button yourself. That's the first draw, and the rest follow.
 3. Untick the box to stop.
 
 Ticking the box alone doesn't draw anything. **Auto on the ev draws spends your ev** until you stop it or the draws or ev run out. Keep the Lucky Draw window open meanwhile.
 
-### Stickers
-In lobby chat, point at a sticker to enlarge it. Click it for the largest size, and click anywhere or press **Esc** to close.
+### Ignore someone
+Use whichever is easiest:
+
+| Where | How |
+|---|---|
+| Anywhere on E-PAL | Click the extension's button, then **Ignore someone**, then their picture |
+| In a lobby | Open their profile and click **Ignore** |
+| Anywhere, faster | Hold **Alt** and click their picture |
+
+A message with **Undo** appears for a few seconds. Press **Esc** or **Cancel** if you change your mind while picking.
+
+### Stop ignoring someone
+- Click the extension's button and press **Stop ignoring** next to their name, or
+- open their profile in a lobby and click **Stop ignoring**, or
+- press **Alt+Shift+I** on E-PAL to open your list.
 
 ## Good to know
 

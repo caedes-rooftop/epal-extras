@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "E-PAL Extras",
   "version": "1.1.1",
-  "description": "Ignore people, set each person's volume, gift a whole lobby, auto-draw and enlarge stickers on E-PAL. Unofficial, not affiliated.",
+  "description": "Enlarge stickers on E-PAL, gift a whole lobby, set volumes individually in lobbies, eMeow auto-draw and ignore people. Unofficial.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "icons/icon16.png",

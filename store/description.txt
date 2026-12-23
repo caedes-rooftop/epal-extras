@@ -1,14 +1,7 @@
-E-PAL Extras adds what's missing on E-PAL: ignore people without them being told, set how loud each person is, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
+E-PAL Extras adds what's missing on E-PAL: enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them being told.
 
-IGNORE PEOPLE
-• Hides their messages, lobby chat, entrances, notifications, posts, comments and rows in lists
-• Mutes them on mic, and covers their picture, frame, name and medals
-• Covers their name in your wallet, with a button to show it
-• Only you see the difference, and you can undo it at any time
-
-VOLUME PER PERSON
-• Make one person on mic quieter or louder with a slider in their profile
-• Only you hear the difference, and it's remembered
+BIGGER STICKERS
+• Point at a sticker in lobby chat to enlarge it, or click it to go even bigger
 
 GIFT A WHOLE LOBBY
 • "All in lobby" in the gift window adds everyone who is there
@@ -16,13 +9,20 @@ GIFT A WHOLE LOBBY
 • Shows who received it and who was missed
 • For gifts from your Backpack: one each, up to 100 people at a time
 
-LUCKY DRAW AUTO-DRAW
-• Tick Auto, press the draw button once, and it keeps going
+VOLUME PER PERSON
+• Make one person on mic quieter or louder with a slider in their profile
+• Only you hear the difference, and it's remembered
+
+EMEOW AUTO-DRAW
+• In the Lucky Draw window, tick Auto, press the draw button once, and it keeps going
 • Shows each result and stops when your draws or ev run out
 • Please note: Auto on the ev draws spends your ev until you stop it
 
-BIGGER STICKERS
-• Point at a sticker in lobby chat to enlarge it, or click it to go even bigger
+IGNORE PEOPLE
+• Hides their messages, lobby chat, entrances, notifications, posts, comments and rows in lists
+• Mutes them on mic, and covers their picture, frame, name and medals
+• Covers their name in your wallet, with a button to show it
+• Only you see the difference, and you can undo it at any time
 
 YOU DECIDE
 • Every feature has its own switch behind the extension's button

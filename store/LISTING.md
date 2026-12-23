@@ -20,7 +20,7 @@ Push to GitHub first, so that the privacy policy the store links to is the curre
 | Category | Social Networking, or Tools |
 | Language | English |
 | Store icon | `icons/icon128.png` |
-| Screenshots | `1-ignore.png`, `2-volume.png`, `3-gift.png`, `4-draw.png`, `5-sticker.png` in `store/`, in that order (5 is the most the store takes) |
+| Screenshots | `1-sticker.png`, `2-gift.png`, `3-volume.png`, `4-draw.png`, `5-ignore.png` in `store/`, in that order (5 is the most the store takes) |
 | Small promo tile (optional) | `store/promo-small.png` |
 | Homepage URL | `https://github.com/caedes-rooftop/epal-extras` |
 | Support URL | `https://github.com/caedes-rooftop/epal-extras/issues` |
@@ -30,7 +30,7 @@ Push to GitHub first, so that the privacy policy the store links to is the curre
 
 **Single purpose**
 
-> Adds convenience features to the E-PAL website: hiding ignored people, volume per person, lobby gifting, auto-draw and larger stickers.
+> Adds convenience features to the E-PAL website: larger stickers, lobby gifting, volume per person, eMeow auto-draw and hiding ignored people.
 
 **Why `storage` is needed**
 
@@ -38,7 +38,7 @@ Push to GitHub first, so that the privacy policy the store links to is the curre
 
 **Why access to the site is needed**
 
-> Needed to add these features to E-PAL's pages. The extension hides ignored people, adds a volume slider to lobby profiles, adds buttons to the gift and Lucky Draw windows, and enlarges stickers there. It runs on epal.gg only.
+> Needed to add these features to E-PAL's pages. The extension enlarges stickers, adds buttons to the gift window, a volume slider to lobby profiles and Auto boxes to the eMeow (Lucky Draw) window, and hides ignored people. It runs on epal.gg only.
 
 **Remote code:** No, I am not using remote code.
 
@@ -63,11 +63,11 @@ Leave the others empty. Then tick all three statements at the end. They are true
 
 > The extension only works on https://www.epal.gg and most of it needs a free E-PAL account.
 > 1. Sign in, then click the extension's button to see the switches.
-> 2. Ignoring: open any lobby, click the extension's button, choose "Ignore someone" and click a person's picture. They are hidden from chat and covered on mic. Use "Stop ignoring" in the extension's window to undo it.
-> 3. Stickers: point at a sticker in lobby chat, then click it.
-> 4. Lobby gifting: open the gift window in a lobby and choose the Backpack tab. "All in lobby" appears there. Nothing is sent before you confirm.
-> 5. Volume: in a lobby, click someone else who is on mic and move the Volume slider in their profile. Only that person gets quieter or louder, and only for you.
-> 6. Lucky Draw: open it and tick "Auto" on a draw button. Nothing is drawn until you press that button.
+> 2. Stickers: point at a sticker in lobby chat, then click it.
+> 3. Lobby gifting: open the gift window in a lobby and choose the Backpack tab. "All in lobby" appears there. Nothing is sent before you confirm.
+> 4. Volume: in a lobby, click someone else who is on mic and move the Volume slider in their profile. Only that person gets quieter or louder, and only for you.
+> 5. eMeow auto-draw: open the Lucky Draw window and tick "Auto" on a draw button. Nothing is drawn until you press that button.
+> 6. Ignoring: open any lobby, click the extension's button, choose "Ignore someone" and click a person's picture. They are hidden from chat and covered on mic. Use "Stop ignoring" in the extension's window to undo it.
 
 ## Visibility
 
