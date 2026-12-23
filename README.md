@@ -35,6 +35,10 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 - Shows each result before drawing again, and slows down if E-PAL says it's too frequent
 - Stops by itself when draws or ev run out, or if the ev price changes
 
+### Volume per person
+- Make one person on mic quieter or louder with a slider, only for you
+- Remembered for each person; E-PAL's own volume control keeps working
+
 ### Bigger stickers
 - Point at a sticker in lobby chat to enlarge it, or click it to see it very large
 
@@ -91,6 +95,12 @@ A message with **Undo** appears for a few seconds. Press **Esc** or **Cancel** i
 Stay in the lobby until it's done. Press **Stop** to end early; gifts already sent can't be taken back. If someone is marked *Not confirmed by E-PAL, check the chat*, look there before gifting them again, as they may have received it.
 
 You need at least as many of the gift as there are people.
+
+### Change how loud someone is
+1. In a lobby, click someone who is on mic to open their profile.
+2. Move the **Volume** slider: from silent (0%) to twice as loud (200%). **Reset** puts it back to 100%.
+
+100% is the volume set in E-PAL, so above 100% only helps while E-PAL's own volume isn't at its maximum.
 
 ### Auto-draw
 1. Open Lucky Draw and tick **Auto** next to the free draws or the ev draws.

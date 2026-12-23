@@ -1,0 +1,42 @@
+.epalext-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 16px 0;
+  color: #a9a6bb;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.epalext-volume input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  accent-color: #7255fa;
+  cursor: pointer;
+}
+
+.epalext-volume .value {
+  min-width: 40px;
+  color: #e9e8f0;
+  text-align: right;
+}
+
+.epalext-volume button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.epalext-volume button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

@@ -8,10 +8,11 @@ E-PAL Extras is an unofficial browser extension for the E-PAL website. **Its dev
 
 - Which features you have switched off
 - People you ignore: their E-PAL user id, name and the address of their picture
+- The volume you chose for people on mic, with their E-PAL user id
 - Your own E-PAL user id, or your name if you have no picture, so that you are left out when you gift a lobby
 - The pace of auto-draw
 
-This stays in your browser's extension storage. You can take people off the ignore list at any time, and removing the extension deletes everything.
+This stays in your browser's extension storage. You can take people off the ignore list and reset volumes at any time, and removing the extension deletes everything.
 
 ## What it reads on E-PAL
 

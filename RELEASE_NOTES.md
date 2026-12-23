@@ -1,3 +1,9 @@
+# E-PAL Extras 1.1.0
+
+**New: volume per person.** Click someone on mic in a lobby and use the slider in their profile to make them quieter or louder. Only you hear the difference, and it's remembered for each person.
+
+---
+
 # E-PAL Extras 1.0.1
 
 **Fixed:** when one person on mic had just left the lobby, gifting everyone on mic failed for all of them, with "The user you wish to gift has already left the room". Now only the person who left is skipped, and everyone else gets their gift.
