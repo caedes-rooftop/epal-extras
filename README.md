@@ -1,6 +1,6 @@
 # E-PAL Extras
 
-A browser extension that adds what's missing on [E-PAL](https://www.epal.gg): ignore people without them knowing, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
+A browser extension that adds what's missing on [E-PAL](https://www.epal.gg): ignore people without them knowing, set how loud each person is, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
 
 Works in Chrome 111 or newer (and browsers based on it, such as Edge and Brave) and Firefox 128 or newer.
 
@@ -48,7 +48,7 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 ## Install
 
 ### Chrome, Edge, Brave
-1. Unzip `epal-extras-1.0.1-chrome.zip` into a folder you will keep. The browser runs the extension from there.
+1. Unzip `epal-extras-1.1.1-chrome.zip` into a folder you will keep. The browser runs the extension from there.
 2. Open `chrome://extensions` (`edge://extensions` in Edge, `brave://extensions` in Brave).
 3. Switch on **Developer mode**.
 4. Click **Load unpacked** and choose the folder that has `manifest.json` in it.
@@ -57,7 +57,7 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 
 ### Firefox
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and choose `epal-extras-1.0.1-firefox.xpi`. No need to unzip it.
+2. Click **Load Temporary Add-on** and choose `epal-extras-1.1.1-firefox.xpi`. No need to unzip it.
 3. Refresh any E-PAL tabs you have open.
 
 Firefox removes temporary add-ons when it closes, so this has to be done again each time, and your settings may be lost. A permanent install needs a version signed by Mozilla.

@@ -1,6 +1,6 @@
 # Privacy policy: E-PAL Extras
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 E-PAL Extras is an unofficial browser extension for the E-PAL website. **Its developer does not receive any of your data.** There is no server, account, analytics, advertising or tracking.
 

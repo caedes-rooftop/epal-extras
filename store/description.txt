@@ -1,4 +1,4 @@
-E-PAL Extras adds what's missing on E-PAL: ignore people without them being told, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
+E-PAL Extras adds what's missing on E-PAL: ignore people without them being told, set how loud each person is, gift a whole lobby at once, let Lucky Draw run by itself, and see stickers at a proper size.
 
 IGNORE PEOPLE
 • Hides their messages, lobby chat, entrances, notifications, posts, comments and rows in lists

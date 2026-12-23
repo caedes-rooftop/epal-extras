@@ -1,6 +1,12 @@
 # Chrome Web Store: what to fill in
 
-The repository has to be public first, or the privacy link won't open.
+Push to GitHub first, so that the privacy policy the store links to is the current one.
+
+## If an earlier version is already there
+
+- **Draft, never submitted:** upload the new zip under **Package** and replace the texts and screenshots.
+- **Waiting for review:** choose **Cancel review** in the dashboard first, then do the same. It goes to the back of the queue.
+- **Published:** upload the new zip under **Package**, update the rest and submit. The old version stays up until the new one is approved.
 
 ## Package
 
@@ -14,7 +20,7 @@ The repository has to be public first, or the privacy link won't open.
 | Category | Social Networking, or Tools |
 | Language | English |
 | Store icon | `icons/icon128.png` |
-| Screenshots | `store/1-ignore.png` to `store/5-popup.png`, in that order |
+| Screenshots | `1-ignore.png`, `2-volume.png`, `3-gift.png`, `4-draw.png`, `5-sticker.png` in `store/`, in that order (5 is the most the store takes) |
 | Small promo tile (optional) | `store/promo-small.png` |
 | Homepage URL | `https://github.com/caedes-rooftop/epal-extras` |
 | Support URL | `https://github.com/caedes-rooftop/epal-extras/issues` |
@@ -60,7 +66,7 @@ Leave the others empty. Then tick all three statements at the end. They are true
 > 2. Ignoring: open any lobby, click the extension's button, choose "Ignore someone" and click a person's picture. They are hidden from chat and covered on mic. Use "Stop ignoring" in the extension's window to undo it.
 > 3. Stickers: point at a sticker in lobby chat, then click it.
 > 4. Lobby gifting: open the gift window in a lobby and choose the Backpack tab. "All in lobby" appears there. Nothing is sent before you confirm.
-> 5. Volume: in a lobby, click someone else who is on mic and move the Volume slider in their profile.
+> 5. Volume: in a lobby, click someone else who is on mic and move the Volume slider in their profile. Only that person gets quieter or louder, and only for you.
 > 6. Lucky Draw: open it and tick "Auto" on a draw button. Nothing is drawn until you press that button.
 
 ## Visibility
