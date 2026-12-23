@@ -6,6 +6,10 @@ IGNORE PEOPLE
 • Covers their name in your wallet, with a button to show it
 • Only you see the difference, and you can undo it at any time
 
+VOLUME PER PERSON
+• Make one person on mic quieter or louder with a slider in their profile
+• Only you hear the difference, and it's remembered
+
 GIFT A WHOLE LOBBY
 • "All in lobby" in the gift window adds everyone who is there
 • Leave out anyone you like, then confirm once
@@ -25,7 +29,7 @@ YOU DECIDE
 
 PRIVACY
 • No data collection, ads or tracking
-• Your settings and ignore list stay in your browser
+• Your settings, ignore list and volumes stay in your browser
 • Runs on epal.gg only
 
 HOW TO START

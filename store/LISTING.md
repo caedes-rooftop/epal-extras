@@ -4,7 +4,7 @@ The repository has to be public first, or the privacy link won't open.
 
 ## Package
 
-`dist/epal-extras-1.0.1-chrome.zip` (made by `python3 build.py`). The name, version and short description come from it.
+`dist/epal-extras-1.1.1-chrome.zip` (made by `python3 build.py`). The name, version and short description come from it.
 
 ## Store listing
 
@@ -24,15 +24,15 @@ The repository has to be public first, or the privacy link won't open.
 
 **Single purpose**
 
-> Adds convenience features to the E-PAL website: hiding ignored people, lobby gifting, auto-draw and larger stickers.
+> Adds convenience features to the E-PAL website: hiding ignored people, volume per person, lobby gifting, auto-draw and larger stickers.
 
 **Why `storage` is needed**
 
-> Saves the user's settings and ignore list in their browser.
+> Saves the user's settings, ignore list and chosen volumes in their browser.
 
 **Why access to the site is needed**
 
-> Needed to add these features to E-PAL's pages. The extension hides ignored people, adds buttons to the gift and Lucky Draw windows, and enlarges stickers there. It runs on epal.gg only.
+> Needed to add these features to E-PAL's pages. The extension hides ignored people, adds a volume slider to lobby profiles, adds buttons to the gift and Lucky Draw windows, and enlarges stickers there. It runs on epal.gg only.
 
 **Remote code:** No, I am not using remote code.
 
@@ -40,7 +40,7 @@ The repository has to be public first, or the privacy link won't open.
 
 Nothing is sent to the developer, but names and user ids are saved in the browser and the extension works with what is on the page. The careful answer is to tick:
 
-- [x] Personally identifiable information (names and user ids of ignored people, and your own user id)
+- [x] Personally identifiable information (names and user ids of ignored people, user ids of people whose volume you changed, and your own user id)
 - [x] Website content (it reads and changes E-PAL's pages)
 
 Leave the others empty. Then tick all three statements at the end. They are true for this extension:
@@ -60,7 +60,8 @@ Leave the others empty. Then tick all three statements at the end. They are true
 > 2. Ignoring: open any lobby, click the extension's button, choose "Ignore someone" and click a person's picture. They are hidden from chat and covered on mic. Use "Stop ignoring" in the extension's window to undo it.
 > 3. Stickers: point at a sticker in lobby chat, then click it.
 > 4. Lobby gifting: open the gift window in a lobby and choose the Backpack tab. "All in lobby" appears there. Nothing is sent before you confirm.
-> 5. Lucky Draw: open it and tick "Auto" on a draw button. Nothing is drawn until you press that button.
+> 5. Volume: in a lobby, click someone else who is on mic and move the Volume slider in their profile.
+> 6. Lucky Draw: open it and tick "Auto" on a draw button. Nothing is drawn until you press that button.
 
 ## Visibility
 
