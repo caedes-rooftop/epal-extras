@@ -1,6 +1,6 @@
 # E-PAL Extras
 
-**[Get it from the Chrome Web Store](https://chromewebstore.google.com/detail/e-pal-extras/omcmgohhekpgheknkgbphekcgecenlho)**
+**[Get it from the Chrome Web Store](https://chromewebstore.google.com/detail/e-pal-extras/omcmgohhekpgheknkgbphekcgecenlho)** · **[Join the Discord](https://discord.gg/8E28UjY7Te)**
 
 A browser extension that adds what's missing on [E-PAL](https://www.epal.gg) (EPAL): enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them knowing.
 
@@ -150,6 +150,8 @@ See the [privacy policy](PRIVACY.md) for the details.
 | Auto-draw says it is paused | Something covers the draw button. Close it and drawing goes on. |
 
 E-PAL changes its site now and then, which can break a feature until the extension is updated.
+
+Still stuck, found a bug or have an idea? Tell us in the [Rooftop Garden Discord](https://discord.gg/8E28UjY7Te).
 
 ## Build
 

@@ -37,6 +37,9 @@ HOW TO START
 2. Click the puzzle piece in the toolbar and pin E-PAL Extras.
 3. Click its button to switch features on or off, or to ignore someone.
 
+HELP AND IDEAS
+Get help, report a bug or suggest a feature in the Rooftop Garden Discord: https://discord.gg/8E28UjY7Te
+
 Ignoring only hides people from you. To stop someone from contacting you, use E-PAL's own block or report.
 
 Unofficial. Not made by, affiliated with or supported by E-PAL.
