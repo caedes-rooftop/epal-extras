@@ -1,3 +1,9 @@
+# E-PAL Extras 1.1.2
+
+**Changed:** the store description now also says "EPAL", so a search without the hyphen can find the extension. Nothing else is different.
+
+---
+
 # E-PAL Extras 1.1.1
 
 **New: volume per person.** Click someone on mic in a lobby and use the slider in their profile to make them quieter or louder. Only you hear the difference, and it's remembered for each person.
@@ -42,7 +48,7 @@ The first full release. Ignore people without them knowing, gift a whole lobby a
 
 ## Install or update
 
-Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. Pick `epal-extras-1.1.1-chrome.zip` or `epal-extras-1.1.1-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
+Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. Pick `epal-extras-1.1.2-chrome.zip` or `epal-extras-1.1.2-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
 
 Updating in Chrome? Replace the files in the same folder, reload the extension and refresh your E-PAL tabs. Don't remove the old one first, or you lose your ignore list and settings.
 

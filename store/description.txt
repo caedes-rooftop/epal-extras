@@ -1,4 +1,4 @@
-E-PAL Extras adds what's missing on E-PAL: enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them being told.
+E-PAL Extras adds what's missing on E-PAL (EPAL): enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them being told.
 
 BIGGER STICKERS
 • Point at a sticker in lobby chat to enlarge it, or click it to go even bigger

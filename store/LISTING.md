@@ -10,7 +10,7 @@ Push to GitHub first, so that the privacy policy the store links to is the curre
 
 ## Package
 
-`dist/epal-extras-1.1.1-chrome.zip` (made by `python3 build.py`). The name, version and short description come from it.
+`dist/epal-extras-1.1.2-chrome.zip` (made by `python3 build.py`). The name, version and short description come from it.
 
 ## Store listing
 
