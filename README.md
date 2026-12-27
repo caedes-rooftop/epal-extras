@@ -14,6 +14,7 @@ Works in Chrome 111 or newer (and browsers based on it, such as Edge and Brave) 
 - [Good to know](#good-to-know)
 - [Privacy](#privacy)
 - [If something doesn't work](#if-something-doesnt-work)
+- [Contributing](#contributing)
 
 ## Features
 
@@ -152,6 +153,10 @@ See the [privacy policy](PRIVACY.md) for the details.
 E-PAL changes its site now and then, which can break a feature until the extension is updated.
 
 Still stuck, found a bug or have an idea? Tell us in the [Rooftop Garden Discord](https://discord.gg/8E28UjY7Te).
+
+## Contributing
+
+Testing, bug reports, ideas and code are all welcome. See [how to contribute](CONTRIBUTING.md).
 
 ## Build
 
