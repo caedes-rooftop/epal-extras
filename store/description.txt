@@ -39,6 +39,7 @@ HOW TO START
 
 HELP AND IDEAS
 Get help, report a bug or suggest a feature in the Rooftop Garden Discord: https://discord.gg/8E28UjY7Te
+See the code on GitHub: https://github.com/caedes-rooftop/epal-extras
 
 Ignoring only hides people from you. To stop someone from contacting you, use E-PAL's own block or report.
 
