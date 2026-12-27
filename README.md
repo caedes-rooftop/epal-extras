@@ -1,6 +1,8 @@
 # E-PAL Extras
 
-A browser extension that adds what's missing on [E-PAL](https://www.epal.gg): enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them knowing.
+**[Get it from the Chrome Web Store](https://chromewebstore.google.com/detail/e-pal-extras/omcmgohhekpgheknkgbphekcgecenlho)**
+
+A browser extension that adds what's missing on [E-PAL](https://www.epal.gg) (EPAL): enlarge stickers, gift a whole lobby at once, set volumes individually in lobbies, let eMeow draws run by themselves, and ignore people without them knowing.
 
 Works in Chrome 111 or newer (and browsers based on it, such as Edge and Brave) and Firefox 128 or newer.
 
@@ -48,6 +50,13 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 ## Install
 
 ### Chrome, Edge, Brave
+1. Open [E-PAL Extras in the Chrome Web Store](https://chromewebstore.google.com/detail/e-pal-extras/omcmgohhekpgheknkgbphekcgecenlho) and add it to your browser.
+2. Click the puzzle piece in the toolbar and pin **E-PAL Extras**.
+3. Refresh any E-PAL tabs you have open.
+
+### Chrome, Edge, Brave: from a zip
+Only needed for a version that isn't in the store yet. It counts as a separate extension, so it starts with its own settings and ignore list. Remove or switch off the store one while you use it.
+
 1. Unzip `epal-extras-1.1.2-chrome.zip` into a folder you will keep. The browser runs the extension from there.
 2. Open `chrome://extensions` (`edge://extensions` in Edge, `brave://extensions` in Brave).
 3. Switch on **Developer mode**.
@@ -63,7 +72,7 @@ Only you see the difference. Nothing is sent to E-PAL, and they are not told.
 Firefox removes temporary add-ons when it closes, so this has to be done again each time, and your settings may be lost. A permanent install needs a version signed by Mozilla.
 
 ### Update
-In Chrome, replace the files in the same folder with the new ones, press the reload button on the extension's card, and refresh your E-PAL tabs. In Firefox, load the new file the same way as the first time. **Don't remove the extension first:** that deletes your ignore list and settings.
+From the Chrome Web Store, updates arrive by themselves. If you installed from a zip, replace the files in the same folder with the new ones, press the reload button on the extension's card, and refresh your E-PAL tabs. In Firefox, load the new file the same way as the first time. **Don't remove the extension first:** that deletes your ignore list and settings.
 
 ## How to use it
 

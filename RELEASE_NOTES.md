@@ -48,9 +48,11 @@ The first full release. Ignore people without them knowing, gift a whole lobby a
 
 ## Install or update
 
-Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. Pick `epal-extras-1.1.2-chrome.zip` or `epal-extras-1.1.2-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
+The easiest way in Chrome, Edge and Brave is the [Chrome Web Store](https://chromewebstore.google.com/detail/e-pal-extras/omcmgohhekpgheknkgbphekcgecenlho), which also updates by itself. New versions can take a while to appear there.
 
-Updating in Chrome? Replace the files in the same folder, reload the extension and refresh your E-PAL tabs. Don't remove the old one first, or you lose your ignore list and settings.
+Needs Chrome 111 or newer (also Edge and Brave) or Firefox 128 or newer. To install from a file, pick `epal-extras-1.1.2-chrome.zip` or `epal-extras-1.1.2-firefox.xpi`. See the [README](README.md#install) for the steps and the [usage guide](README.md#how-to-use-it).
+
+Updating a zip install in Chrome? Replace the files in the same folder, reload the extension and refresh your E-PAL tabs. Don't remove the old one first, or you lose your ignore list and settings.
 
 ## Known limits
 
